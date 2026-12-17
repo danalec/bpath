@@ -1,0 +1,15 @@
+# The machine-checked core of paper/bpath.tex section "The contract,
+# formally": the B-bounded multi-source problem, the composition theorem
+# (exactness at the same budget B), and the B/2 chain as the verified
+# counter-example. Independent of the C implementation.
+name = "lean"
+defaultTargets = ["Bms", "Prune", "Compose", "Rounds", "Radix", "Bpath"]
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.35.0"
+
+[[lean_lib]]
+name = "Bms"
+roots = ["Bms", "Prune", "Compose", "Rounds", "Radix", "Bpath"]

@@ -1,0 +1,41 @@
+# LLVM style, narrowed to what this tree actually uses: 2-space indent, 80
+# columns, braces attached to control statements and on their own line for
+# functions. That is the shape the existing sources are written in.
+#
+# PointerAlignment is Right, because every declaration in the tree writes
+# `weight_t *d`. It said Left here, which is `weight_t* d`, and nothing in the
+# tree is written that way -- so the option was not a style the sources drifted
+# from, it was a setting that disagreed with all of them and could never be
+# satisfied.
+#
+# The tree IS conformant to this file: a full `clang-format -i` over src/,
+# include/, tools/, tests/ and dial/ leaves nothing, and the gate fails on the
+# first violation. A gate that allows violations is a report rather than a
+# gate.
+#
+# The check is tools/run_lint.ps1, which names the file set itself. Do not copy
+# a glob in here to run by hand -- a copy is the thing that drifts, and a glob
+# over src/, include/, tools/ and tests/ alone looks at five files fewer than
+# the gate does, because dial/ is part of the tree.
+#
+# Note for anyone editing a gate around this: clang-format 15 and later report
+# violations as "error: code should be clang-formatted", not as a warning. A
+# check that counts the word "warning" sees nothing at all and reports a clean
+# tree.
+#
+# The CI job runs that same whole-tree check. tools/run_lint.ps1 -Diff narrows
+# it to the files a change touches when a pull request wants that instead.
+---
+Language: Cpp
+BasedOnStyle: LLVM
+IndentWidth: 2
+ColumnLimit: 80
+AlignAfterOpenBracket: Align
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+IndentCaseLabels: false
+BreakBeforeBraces: Attach
+PointerAlignment: Right
+SpaceAfterCStyleCast: false
+SortIncludes: false

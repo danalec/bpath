@@ -1,0 +1,26 @@
+DDMMSY regime probe: does the decomposition ever beat one phase?
+ms median +- iqr over 7 rounds, cache flush before each; ratio = compo / single
+depth is the recursion's high-water mark; depth 1 means the recursion never ran
+
+regime           n        |S|    B      | single            | compo             |  ratio | depth
+seeds            30000    4      0      |    2.040 +-0.321  |    2.047 +-0.132  |  1.004 |     1
+seeds            30000    8      0      |    1.991 +-0.165  |    2.075 +-0.056  |  1.042 |     1
+seeds            30000    16     0      |    2.082 +-0.103  |    2.054 +-0.133  |  0.986 |     1
+seeds            30000    32     0      |    2.115 +-0.099  |    2.122 +-0.209  |  1.003 |     1
+seeds            30000    64     0      |    2.143 +-0.272  |    2.153 +-0.145  |  1.005 |     1
+seeds            30000    128    0      |    2.080 +-0.224  |    2.118 +-0.260  |  1.019 |     1
+seeds            30000    256    0      |    2.178 +-0.253  |    2.154 +-0.154  |  0.989 |     1
+seeds            30000    512    0      |    2.072 +-0.079  |    2.086 +-0.256  |  1.007 |     1
+seeds            30000    1024   0      |    2.275 +-0.162  |    2.281 +-0.491  |  1.002 |     1
+seeds            30000    2048   0      |    3.039 +-0.592  |    2.767 +-0.640  |  0.911 |     1
+sparse           30000    128    0      |    1.054 +-0.178  |    1.096 +-0.198  |  1.041 |     1
+dense            30000    128    0      |    4.179 +-0.687  |    3.854 +-0.420  |  0.922 |     1
+chain            30000    128    0      |    0.260 +-0.054  |    0.283 +-0.048  |  1.088 |     1
+budget           30000    128    300    |    2.105 +-0.224  |    2.281 +-0.169  |  1.084 |     1
+budget           30000    512    300    |    2.230 +-0.294  |    2.124 +-0.347  |  0.952 |     1
+size             10000    256    0      |    0.602 +-0.092  |    0.617 +-0.113  |  1.025 |     1
+size             100000   256    0      |    7.568 +-0.629  |    7.563 +-0.288  |  0.999 |     1
+
+lowest ratio: 0.911 at seeds n=30000 |S|=2048 B=0
+ratio < 1 anywhere would mean the decomposition beats one phase.
+control row (|S| = 4, no recursion): 0.999 -- both engines run the same code path there, so this is the rig checking itself

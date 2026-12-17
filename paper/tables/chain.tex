@@ -1,0 +1,37 @@
+% Bucket visits on a directed chain of n vertices with every arc of
+% weight w = 100. Consecutive quantised distances are exactly one arc
+% weight apart, so a linear cursor scan pays the entire span. This is the
+% family on which a span-proportional term is quadratic in n.
+%
+% Regenerate with tools/probe_sweep.c, built twice against the same source.
+% The source list must include workspace.c: without it the link fails on
+% dmmsy_ws_get/put and dmmsy_check_single.
+%   gcc -O2 -DDIAL_COUNT -DDIAL_LINEAR_CURSOR src/{common,workspace,dijkstra,bpath,dmmsy_opt,dmmsy_res}.c tools/probe_sweep.c -I include -o build/probe_chain_linear.exe
+%   gcc -O2 -DDIAL_COUNT                        src/{...}.c tools/probe_sweep.c -I include -o build/probe_chain_successor.exe
+% At n = 1e5 the quantised span is 9,999,900,000 (scale 1000), so the linear
+% column is ~10^10 visits against ~10^5 for the successor.
+\begin{table}[t]
+\caption{Bucket visits per run on a directed chain with arc weight
+$w=100$. A scan pays the full quantised span and is quadratic in $n$; the
+successor pays one visit per vertex. Chain graphs are not a benchmark any
+implementation would target --- they are the cheapest witness that a
+span-proportional term is a real asymptotic liability, standing in for
+the large-diameter structured graphs where the same effect appears with a
+different constant.}
+\label{tab:chain}
+\centering
+\small
+\begin{tabular}{r r r r r r}
+\toprule
+& & \multicolumn{2}{c|}{\textbf{linear cursor scan}} &
+  \multicolumn{2}{c}{\textbf{successor}} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+$n$ & $D_{\max}$ & visits & empty & visits & speedup \\
+\midrule
+1{,}000     & 99{,}900     & 999{,}001        & 99.9\% & 1{,}000     & 999$\times$ \\
+4{,}000     & 399{,}900    & 15{,}996{,}001   & 100.0\% & 4{,}000   & 3{,}999$\times$ \\
+20{,}000    & 1{,}999{,}900  & 653{,}967{,}301 & 100.0\% & 20{,}000  & 32{,}698$\times$ \\
+100{,}000   & 9{,}999{,}900  & 9{,}999{,}900{,}001 & 100.0\% & 100{,}000 & \textbf{100{,}000$\times$} \\
+\bottomrule
+\end{tabular}
+\end{table}

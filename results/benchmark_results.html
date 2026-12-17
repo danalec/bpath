@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>bpath benchmark results</title>
+    <!--
+      This page is self-contained by design: no CDN, no vendored library, no
+      network. The charts are hand-drawn SVG driven by the one local data file,
+      so the figure renders the same offline and does not move when someone
+      else's package publishes.
+    -->
+    <style>
+        :root {
+            --bg: #0a0b0d;
+            --panel: #101216;
+            --line: #1e222a;
+            --fg: #e9ecf1;
+            --fg-2: #98a1ae;
+            --fg-3: #5c6472;
+            --accent: #3ecf8e;
+            --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            background: var(--bg);
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--fg);
+            font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .wrap {
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 56px 28px 72px;
+        }
+
+        /* ---------- header ---------- */
+        .eyebrow {
+            font-size: 11px;
+            letter-spacing: .14em;
+            text-transform: uppercase;
+            color: var(--accent);
+            margin-bottom: 14px;
+        }
+
+        h1 {
+            margin: 0 0 8px;
+            font-size: 30px;
+            font-weight: 600;
+            letter-spacing: -.01em;
+        }
+
+        .lede {
+            margin: 0;
+            color: var(--fg-2);
+            font-size: 15px;
+            max-width: 62ch;
+        }
+
+        .meta {
+            margin-top: 22px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-family: var(--mono);
+            font-size: 12px;
+            color: var(--fg-3);
+        }
+
+        .dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--accent);
+            display: inline-block;
+        }
+
+        /* ---------- provenance ---------- */
+        .provenance {
+            margin: 34px 0 26px;
+            padding: 22px 24px 24px;
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+        }
+
+        .provenance h2 {
+            margin: 0 0 16px;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: .10em;
+            text-transform: uppercase;
+            color: var(--fg-2);
+        }
+
+        .prov {
+            display: grid;
+            grid-template-columns: max-content 1fr;
+            gap: 10px 22px;
+            margin: 0;
+            font-size: 12.5px;
+        }
+
+        .prov dt {
+            color: var(--fg-3);
+            font-family: var(--mono);
+            font-size: 11px;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+            padding-top: 1px;
+        }
+
+        .prov dd {
+            margin: 0;
+            color: var(--fg-2);
+        }
+
+        code {
+            font-family: var(--mono);
+            font-size: .92em;
+            color: var(--fg);
+        }
+
+        .prov a {
+            color: var(--accent);
+            text-decoration: none;
+        }
+
+        .prov a:hover {
+            text-decoration: underline;
+        }
+
+        /* ---------- KPI strip ---------- */
+        .kpis {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 1px;
+            background: var(--line);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+
+        .kpi {
+            background: var(--panel);
+            padding: 18px 22px;
+        }
+
+        .kpi-label {
+            display: block;
+            font-size: 11px;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+            color: var(--fg-3);
+            margin-bottom: 8px;
+        }
+
+        .kpi-value {
+            display: block;
+            font-family: var(--mono);
+            font-size: 21px;
+            font-weight: 500;
+            letter-spacing: -.01em;
+        }
+
+        .kpi-value.accent {
+            color: var(--accent);
+        }
+
+        .kpi-sub {
+            display: block;
+            margin-top: 6px;
+            font-family: var(--mono);
+            font-size: 10px;
+            letter-spacing: .02em;
+            color: var(--fg-3);
+        }
+
+        .kpi-note {
+            margin: -6px 0 22px;
+            max-width: 78ch;
+        }
+
+        /* ---------- panels ---------- */
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 22px 24px 24px;
+            margin-bottom: 20px;
+        }
+
+        .panel-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 20px;
+            margin-bottom: 18px;
+        }
+
+        .panel-title {
+            margin: 0 0 4px;
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        .panel-sub {
+            margin: 0;
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--fg-3);
+        }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            flex-shrink: 0;
+            gap: 8px 16px;
+            font-family: var(--mono);
+            font-size: 11.5px;
+            color: var(--fg-2);
+        }
+
+        .legend span {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            white-space: nowrap;
+        }
+
+        .swatch {
+            width: 14px;
+            height: 3px;
+            border-radius: 2px;
+            display: inline-block;
+        }
+
+        .chart-lg {
+            height: 420px;
+            position: relative;
+        }
+
+        .chart-md {
+            height: 320px;
+            position: relative;
+        }
+
+        .chart-lg svg,
+        .chart-md svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .caption {
+            margin: 18px 0 0;
+            font-family: var(--mono);
+            font-size: 11.5px;
+            line-height: 1.6;
+            color: var(--fg-3);
+        }
+
+        /* ---------- tooltip ---------- */
+        .tip {
+            position: absolute;
+            display: none;
+            pointer-events: none;
+            background: #15181d;
+            border: 1px solid #262b33;
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-family: var(--mono);
+            font-size: 11px;
+            line-height: 1.75;
+            color: var(--fg-2);
+            white-space: nowrap;
+            z-index: 10;
+        }
+
+        .tip .tip-title {
+            color: var(--fg);
+            margin-bottom: 5px;
+            font-size: 11.5px;
+        }
+
+        .tip .tip-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .tip .tip-key {
+            width: 10px;
+            height: 3px;
+            border-radius: 2px;
+            display: inline-block;
+            flex: none;
+        }
+
+        .tip .tip-note {
+            color: var(--accent);
+        }
+
+        /* ---------- table ---------- */
+        .table-wrap {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: var(--mono);
+            font-size: 12.5px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        caption {
+            caption-side: top;
+            text-align: left;
+            padding: 0 0 14px;
+            font-size: 11px;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+            color: var(--fg-3);
+        }
+
+        th {
+            text-align: right;
+            font-weight: 500;
+            font-size: 10.5px;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+            color: var(--fg-3);
+            padding: 0 12px 12px;
+            border-bottom: 1px solid var(--line);
+            white-space: nowrap;
+        }
+
+        th:first-child,
+        td:first-child {
+            text-align: left;
+            padding-left: 0;
+        }
+
+        th:last-child,
+        td:last-child {
+            padding-right: 0;
+        }
+
+        .th-sub {
+            display: block;
+            font-size: 9px;
+            letter-spacing: .03em;
+            text-transform: none;
+            color: var(--fg-3);
+            opacity: .75;
+        }
+
+        td {
+            padding: 11px 12px;
+            text-align: right;
+            border-bottom: 1px solid rgba(255, 255, 255, .035);
+            color: var(--fg-2);
+            white-space: nowrap;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        td.n {
+            color: var(--fg);
+            min-width: 52px;
+        }
+
+        td.dial {
+            color: var(--accent);
+        }
+
+        .iqr {
+            color: var(--fg-3);
+            font-size: 11px;
+        }
+
+        .pill {
+            display: inline-block;
+            padding: 2px 9px;
+            border-radius: 20px;
+            background: rgba(62, 207, 142, .12);
+            color: var(--accent);
+            font-size: 11.5px;
+        }
+
+        .pill.slow {
+            background: rgba(255, 92, 92, .12);
+            color: #ff7b72;
+        }
+
+        @media (max-width: 860px) {
+            .wrap {
+                padding: 36px 18px 48px;
+            }
+
+            .panel-head {
+                flex-direction: column;
+                gap: 12px;
+            }
+
+            .prov {
+                grid-template-columns: 1fr;
+                gap: 3px 0;
+            }
+
+            .prov dd {
+                margin-bottom: 9px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="wrap">
+
+        <header>
+            <div class="eyebrow">Benchmark results</div>
+            <h1>bpath — Span-Independent Bounded Shortest Paths</h1>
+            <p class="lede">A span-independent, exact bucket queue for bounded multi-source
+                relaxation, and its composition with the DMSSY divide-and-conquer decomposition.</p>
+            <p class="meta"><span class="dot"></span><span>dataset</span><span id="sourceIndicator">—</span></p>
+        </header>
+
+        <section class="provenance" aria-labelledby="how-measured">
+            <h2 id="how-measured">How this was measured</h2>
+            <dl class="prov">
+                <dt>Machine</dt>
+                <dd>AMD 7950X3D, TSC calibrated at 4.192 GHz. Process pinned to one core at raised priority.</dd>
+
+                <dt>Compiler</dt>
+                <dd>gcc 16.2.0 (MinGW / w64devkit), <code>-O3 -march=native
+                    -DNDEBUG</code>, C99. Assertions are off, so the run
+                    measures the release path.</dd>
+
+                <dt>Timing</dt>
+                <dd>RDTSC serialised with <code>lfence</code>, cross-checked against QPC.</dd>
+
+                <dt>Protocol</dt>
+                <dd>Median of 15 rounds with the interquartile range. A 256 MB buffer is flushed
+                    before every sample, and the four engines run in a Fisher–Yates-shuffled order
+                    each round so none inherits a warm cache.</dd>
+
+                <dt>Graphs</dt>
+                <dd>Random, <em>m</em> = 5<em>n</em>, arc weights uniform in [0, 100).</dd>
+
+                <dt>Verification</dt>
+                <dd>Every graph is checked against Dijkstra before it is timed: distances to 10⁻⁶
+                    absolute tolerance, predecessors exactly, except on graphs with tied shortest
+                    paths where predecessor choice legitimately differs.</dd>
+
+                <dt>Scope</dt>
+                <dd>Unbounded single-source only. The recursion behind the composition never runs
+                    on one source, so nothing here measures it.</dd>
+
+                <dt>Reproduce</dt>
+                <dd><code>python tools/run_bench.py --core 1</code> — full record in
+                    <a href="../docs/PERFORMANCE.md">docs/PERFORMANCE.md</a>, theory in
+                    <a href="../paper/bpath.pdf">paper/bpath.pdf</a>.</dd>
+            </dl>
+        </section>
+
+        <section class="kpis" aria-label="Summary">
+            <div class="kpi">
+                <span class="kpi-label">Max nodes</span>
+                <span class="kpi-value" id="statNodes">—</span>
+            </div>
+            <div class="kpi">
+                <span class="kpi-label">Best speedup</span>
+                <span class="kpi-value accent" id="statSpeedup">—</span>
+            </div>
+            <div class="kpi">
+                <span class="kpi-label">Avg speedup</span>
+                <span class="kpi-value accent" id="statAvgSpeedup">—</span>
+            </div>
+            <div class="kpi">
+                <span class="kpi-label">Cost per phase</span>
+                <span class="kpi-value">O(m + C)</span>
+                <span class="kpi-sub">bucket base case · single source</span>
+            </div>
+        </section>
+
+        <p class="caption kpi-note">These curves measure the base case alone, unbounded and
+            single-source. The recursion behind the composition never runs on one source, so
+            nothing here is a measurement of it. The published
+            <code>O(m log<sup>2/3</sup> n)</code> bound belongs to the DMSSY decomposition.
+            The machinery behind it is implemented in this repository and measured on its own,
+            but it is not the
+            complexity of these curves and they do not claim it. Here the bucket engine costs
+            <code>O(m + C)</code> per phase and the three heap engines cost
+            <code>O(m + n log n)</code>.</p>
+
+        <figure class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2 class="panel-title">Runtime scaling</h2>
+                    <p class="panel-sub">log–log · milliseconds · unbounded single-source</p>
+                </div>
+                <div class="legend" id="legendScaling"></div>
+            </div>
+            <div class="chart-lg" id="scalingChart"></div>
+            <figcaption class="caption">Dashed, dotted and dot-dash strokes distinguish the three
+                heap-based engines, which track each other closely at every graph size.</figcaption>
+        </figure>
+
+        <figure class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2 class="panel-title">Runtime relative to Dijkstra</h2>
+                    <p class="panel-sub">Dijkstra normalised to 1.00 · below the line is faster ·
+                        unbounded single-source</p>
+                </div>
+                <div class="legend" id="legendRatio"></div>
+            </div>
+            <div class="chart-md" id="ratioChart"></div>
+            <figcaption class="caption">This is the direct Dial-vs-heap comparison. Both DMMSY
+                variants sit on the Dijkstra line — the heap base buys nothing. bpath runs at 0.65
+                of Dijkstra's time at n = 10³ and falls to 0.40 at n = 10⁶, so the speedup is
+                1.55× at the smallest size and 2.53× at the largest; it is not one flat factor
+                across the range.</figcaption>
+        </figure>
+
+        <section class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2 class="panel-title">Measurements</h2>
+                    <p class="panel-sub">median ± interquartile range over repeated runs · unbounded
+                        single-source</p>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <caption>Runtime in milliseconds for all four engines, plus bpath's speedup
+                        against Dijkstra. 14 graph sizes, m = 5n.</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Nodes (n)</th>
+                            <th scope="col">Edges (m)</th>
+                            <th scope="col">Dijkstra</th>
+                            <th scope="col">DMMSY-Opt<span class="th-sub">heap base</span></th>
+                            <th scope="col">DMMSY-Res<span class="th-sub">heap base</span></th>
+                            <th scope="col">bpath<span class="th-sub">bucket base</span></th>
+                            <th scope="col">bpath<span class="th-sub">vs Dijkstra</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="dataTable"></tbody>
+                </table>
+            </div>
+            <p class="caption">All four engines are listed separately here. The three heap-based
+                engines land within each other's interquartile range, which is why their curves
+                overlap in the chart above; bpath is below all three at every n measured.</p>
+        </section>
+
+    </div>
+
+    <!-- Embedded-data loader; avoids the CORS restriction on file:// fetch -->
+    <script src="benchmark_data.js"></script>
+
+    <script>
+        (function () {
+            'use strict';
+
+            var NS = 'http://www.w3.org/2000/svg';
+            var AXIS = '#5c6472';
+            var GRID = 'rgba(255,255,255,.05)';
+            var MONO = 'ui-monospace, Menlo, Consolas, monospace';
+
+            var COLORS = {
+                dij: '#8b95a3',
+                opt: '#5eb3f6',
+                res: '#c08cf0',
+                dial: '#3ecf8e'
+            };
+
+            // Strokes, not colours alone: the three heap engines nearly coincide,
+            // so a shared solid line would leave only the last-drawn one visible.
+            var STROKE = {
+                dij: { dash: '6 4', width: 2, point: 'circle' },
+                opt: { dash: '2 3', width: 2, point: 'diamond' },
+                res: { dash: '8 3 2 3', width: 2, point: 'triangle' },
+                dial: { dash: '', width: 3, point: 'circle' }
+            };
+
+            var NAMES = {
+                dij: 'Dijkstra',
+                opt: 'DMMSY-Opt',
+                res: 'DMMSY-Res',
+                dial: 'bpath'
+            };
+
+            function svgEl(name, attrs, parent) {
+                var e = document.createElementNS(NS, name);
+                for (var k in attrs) {
+                    if (Object.prototype.hasOwnProperty.call(attrs, k)) {
+                        e.setAttribute(k, attrs[k]);
+                    }
+                }
+                if (parent) parent.appendChild(e);
+                return e;
+            }
+
+            // Log for both axes of the scaling chart and for x everywhere; linear
+            // for the ratio chart's y. Bounds always come from the data -- a fixed
+            // max would push a point out of the plot area entirely.
+            function makeScale(kind, lo, hi, outLo, outHi) {
+                if (kind === 'log') {
+                    var a = Math.log10(lo), b = Math.log10(hi);
+                    return function (v) {
+                        return outLo + (Math.log10(v) - a) / (b - a) * (outHi - outLo);
+                    };
+                }
+                return function (v) {
+                    return outLo + (v - lo) / (hi - lo) * (outHi - outLo);
+                };
+            }
+
+            function decadeTicks(lo, hi) {
+                var out = [];
+                for (var e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) {
+                    var v = Math.pow(10, e);
+                    if (v >= lo * 0.999 && v <= hi * 1.001) {
+                        out.push({ v: v, label: decadeLabel(v) });
+                    }
+                }
+                return out;
+            }
+
+            function decadeLabel(v) {
+                var l = Math.round(Math.log10(v));
+                if (l >= 6) return (v / 1e6) + 'M';
+                if (l >= 3) return (v / 1e3) + 'K';
+                return String(v);
+            }
+
+            function linearTicks(lo, hi, count) {
+                var out = [];
+                for (var i = 0; i <= count; i++) {
+                    var v = lo + (hi - lo) * i / count;
+                    out.push({ v: v, label: v.toFixed(2) });
+                }
+                return out;
+            }
+
+            function drawPoint(svg, kind, x, y, color, r) {
+                if (kind === 'diamond') {
+                    svgEl('path', {
+                        d: 'M' + x + ' ' + (y - r) + 'L' + (x + r) + ' ' + y +
+                            'L' + x + ' ' + (y + r) + 'L' + (x - r) + ' ' + y + 'Z',
+                        fill: color, stroke: '#101216', 'stroke-width': 1.5
+                    }, svg);
+                } else if (kind === 'triangle') {
+                    svgEl('path', {
+                        d: 'M' + x + ' ' + (y - r - 1) + 'L' + (x + r) + ' ' + (y + r - 1) +
+                            'L' + (x - r) + ' ' + (y + r - 1) + 'Z',
+                        fill: color, stroke: '#101216', 'stroke-width': 1.5
+                    }, svg);
+                } else {
+                    svgEl('circle', {
+                        cx: x, cy: y, r: r,
+                        fill: color, stroke: '#101216', 'stroke-width': 1.5
+                    }, svg);
+                }
+            }
+
+            /**
+             * cfg: width, height, xScale, yScale, xLo, xHi, yLo, yHi,
+             *      xLabel, yLabel, xTicks, yTicks, xs[], series[], ariaLabel,
+             *      tipRows(i) -> [{color, name, text}], tipTitle(i) -> string
+             */
+            function renderChart(mount, cfg) {
+                mount.innerHTML = '';
+                var W = cfg.width, H = cfg.height;
+                var M = { l: 62, r: 18, t: 16, b: 42 };
+                var pw = W - M.l - M.r, ph = H - M.t - M.b;
+                var plotB = M.t + ph;
+
+                var svg = svgEl('svg', {
+                    viewBox: '0 0 ' + W + ' ' + H,
+                    preserveAspectRatio: 'xMidYMid meet',
+                    role: 'img',
+                    'aria-label': cfg.ariaLabel
+                }, mount);
+
+                var xs = makeScale(cfg.xScale, cfg.xLo, cfg.xHi, M.l, M.l + pw);
+                var ys = makeScale(cfg.yScale, cfg.yLo, cfg.yHi, plotB, M.t);
+
+                // grid + tick labels
+                cfg.xTicks.forEach(function (t) {
+                    var x = xs(t.v);
+                    svgEl('line', { x1: x, y1: M.t, x2: x, y2: plotB, stroke: GRID }, svg);
+                    var tx = svgEl('text', {
+                        x: x, y: plotB + 19, fill: AXIS,
+                        'font-size': 11, 'font-family': MONO, 'text-anchor': 'middle'
+                    }, svg);
+                    tx.textContent = t.label;
+                });
+                cfg.yTicks.forEach(function (t) {
+                    var y = ys(t.v);
+                    svgEl('line', { x1: M.l, y1: y, x2: M.l + pw, y2: y, stroke: GRID }, svg);
+                    var ty = svgEl('text', {
+                        x: M.l - 11, y: y + 4, fill: AXIS,
+                        'font-size': 11, 'font-family': MONO, 'text-anchor': 'end'
+                    }, svg);
+                    ty.textContent = t.label;
+                });
+
+                // axis titles
+                var xt = svgEl('text', {
+                    x: M.l + pw, y: H - 6, fill: AXIS, 'font-size': 11,
+                    'font-family': MONO, 'text-anchor': 'end'
+                }, svg);
+                xt.textContent = cfg.xLabel;
+                var yt = svgEl('text', {
+                    x: 0, y: 0, fill: AXIS, 'font-size': 11, 'font-family': MONO,
+                    'text-anchor': 'start', transform: 'translate(13,' + M.t + ') rotate(90)'
+                }, svg);
+                yt.textContent = cfg.yLabel;
+
+                // series
+                cfg.series.forEach(function (s) {
+                    var pts = cfg.xs.map(function (x, i) {
+                        return [xs(x), ys(s.values[i])];
+                    });
+                    var d = pts.map(function (p, i) {
+                        return (i ? 'L' : 'M') + p[0].toFixed(2) + ' ' + p[1].toFixed(2);
+                    }).join(' ');
+
+                    if (s.fill) {
+                        svgEl('path', {
+                            d: d + 'L' + pts[pts.length - 1][0].toFixed(2) + ' ' + plotB +
+                                'L' + pts[0][0].toFixed(2) + ' ' + plotB + 'Z',
+                            fill: s.fill, stroke: 'none'
+                        }, svg);
+                    }
+                    svgEl('path', {
+                        d: d, fill: 'none', stroke: s.color,
+                        'stroke-width': s.stroke.width,
+                        'stroke-dasharray': s.stroke.dash,
+                        'stroke-linejoin': 'round', 'stroke-linecap': 'round'
+                    }, svg);
+                    pts.forEach(function (p) {
+                        drawPoint(svg, s.stroke.point, p[0].toFixed(2), p[1].toFixed(2),
+                            s.color, s.stroke.point === 'circle' && s.stroke.width > 2 ? 4 : 3.5);
+                    });
+                });
+
+                // hover: one guide line and one tooltip, rebuilt per event
+                var guide = svgEl('line', {
+                    y1: M.t, y2: plotB, stroke: '#2a3038',
+                    'stroke-dasharray': '3 3', opacity: 0
+                }, svg);
+
+                var tip = document.createElement('div');
+                tip.className = 'tip';
+                mount.appendChild(tip);
+
+                function hide() {
+                    tip.style.display = 'none';
+                    guide.setAttribute('opacity', 0);
+                }
+
+                svg.addEventListener('mouseleave', hide);
+                svg.addEventListener('mousemove', function (ev) {
+                    var box = svg.getBoundingClientRect();
+                    var mx = (ev.clientX - box.left) / box.width * W;
+                    var best = 0, bestD = Infinity;
+                    cfg.xs.forEach(function (x, i) {
+                        var d = Math.abs(xs(x) - mx);
+                        if (d < bestD) { bestD = d; best = i; }
+                    });
+                    var gx = xs(cfg.xs[best]);
+                    guide.setAttribute('x1', gx);
+                    guide.setAttribute('x2', gx);
+                    guide.setAttribute('opacity', 1);
+
+                    tip.innerHTML = '<div class="tip-title">' + cfg.tipTitle(best) + '</div>' +
+                        cfg.tipRows(best).map(function (r) {
+                            return '<div class="tip-row">' +
+                                '<span class="tip-key" style="background:' + r.color + '"></span>' +
+                                '<span>' + r.name + '</span>' +
+                                '<span class="' + (r.note ? 'tip-note' : '') + '">' + r.text + '</span>' +
+                                '</div>';
+                        }).join('');
+                    tip.style.display = 'block';
+
+                    var mrect = mount.getBoundingClientRect();
+                    var left = ev.clientX - mrect.left + 16;
+                    if (left + tip.offsetWidth > mrect.width - 6) {
+                        left = ev.clientX - mrect.left - tip.offsetWidth - 16;
+                    }
+                    tip.style.left = Math.max(0, left) + 'px';
+                    tip.style.top = Math.max(0, ev.clientY - mrect.top - tip.offsetHeight - 12) + 'px';
+                });
+            }
+
+            function renderLegend(nodeId, keys) {
+                document.getElementById(nodeId).innerHTML = keys.map(function (k) {
+                    return '<span><i class="swatch" style="background:' + COLORS[k] + '"></i>' +
+                        NAMES[k] + '</span>';
+                }).join('');
+            }
+
+            // ---- data ------------------------------------------------------
+            function parseCSV(text) {
+                var lines = text.trim().split('\n').slice(1);
+                // Column order is fixed by benchmark_data.csv:
+                // n, m, dijkstra_ms, dmmsy_opt_ms, dmmsy_res_ms, bpath_ms,
+                // then the four interquartile ranges in the same engine order.
+                // The header row is skipped and columns are read by position, so a
+                // rename in the CSV header does not affect parsing -- only order does.
+                return lines.map(function (line) {
+                    var p = line.split(',').map(Number);
+                    return {
+                        n: p[0], m: p[1], dij: p[2], opt: p[3], res: p[4], dial: p[5],
+                        dijIqr: p[6] || 0, optIqr: p[7] || 0,
+                        resIqr: p[8] || 0, dialIqr: p[9] || 0,
+                        spd: p[2] / p[5]
+                    };
+                }).filter(function (d) { return !isNaN(d.n); });
+            }
+
+            function fmtN(v) { return v.toLocaleString('en-US'); }
+            function fmtMs(v) { return v.toFixed(3); }
+            function fmtIqr(v) { return '±' + v.toFixed(3); }
+
+            function updateUI(data, sourceName) {
+                if (!data.length) {
+                    showError('no usable rows in ' + sourceName);
+                    return;
+                }
+                document.getElementById('sourceIndicator').innerText = sourceName;
+
+                var speedups = data.map(function (d) { return d.spd; }).filter(isFinite);
+                var maxSpd = speedups.length ? Math.max.apply(null, speedups) : 0;
+                var avgSpd = speedups.length
+                    ? speedups.reduce(function (a, b) { return a + b; }, 0) / speedups.length : 0;
+
+                document.getElementById('statNodes').innerText = fmtN(data[data.length - 1].n);
+                document.getElementById('statSpeedup').innerText = maxSpd.toFixed(2) + '\u00d7';
+                document.getElementById('statAvgSpeedup').innerText = avgSpd.toFixed(2) + '\u00d7';
+
+                document.getElementById('dataTable').innerHTML = data.map(function (d) {
+                    return '<tr>' +
+                        '<td class="n">' + fmtN(d.n) + '</td>' +
+                        '<td>' + fmtN(d.m) + '</td>' +
+                        '<td>' + fmtMs(d.dij) + ' <span class="iqr">' + fmtIqr(d.dijIqr) + '</span></td>' +
+                        '<td>' + fmtMs(d.opt) + ' <span class="iqr">' + fmtIqr(d.optIqr) + '</span></td>' +
+                        '<td>' + fmtMs(d.res) + ' <span class="iqr">' + fmtIqr(d.resIqr) + '</span></td>' +
+                        '<td class="dial">' + fmtMs(d.dial) + ' <span class="iqr">' + fmtIqr(d.dialIqr) + '</span></td>' +
+                        '<td><span class="pill' + (d.spd >= 1 ? '' : ' slow') + '">' +
+                        d.spd.toFixed(2) + '\u00d7</span></td>' +
+                        '</tr>';
+                }).join('');
+
+                var xs = data.map(function (d) { return d.n; });
+                var keys = ['dij', 'opt', 'res', 'dial'];
+                renderLegend('legendScaling', keys);
+                renderLegend('legendRatio', keys);
+
+                // ---- chart 1: absolute milliseconds, log-log -------------
+                renderChart(document.getElementById('scalingChart'), {
+                    width: 1040, height: 420,
+                    xScale: 'log', yScale: 'log',
+                    xLo: xs[0], xHi: xs[xs.length - 1],
+                    yLo: Math.min.apply(null, data.map(function (d) { return d.dial; })),
+                    yHi: Math.max.apply(null, data.map(function (d) { return d.dij; })),
+                    xLabel: 'nodes (n)', yLabel: 'milliseconds',
+                    xTicks: decadeTicks(xs[0], xs[xs.length - 1]),
+                    yTicks: decadeTicks(
+                        Math.min.apply(null, data.map(function (d) { return d.dial; })),
+                        Math.max.apply(null, data.map(function (d) { return d.dij; }))),
+                    xs: xs,
+                    ariaLabel: 'Runtime of four shortest-path engines against graph size, ' +
+                        'log-log. bpath is the fastest at every size.',
+                    series: keys.map(function (k) {
+                        return {
+                            color: COLORS[k], stroke: STROKE[k],
+                            values: data.map(function (d) { return d[k]; })
+                        };
+                    }),
+                    tipTitle: function (i) { return 'n = ' + fmtN(data[i].n); },
+                    tipRows: function (i) {
+                        var d = data[i];
+                        return keys.map(function (k, j) {
+                            var iqrs = [d.dijIqr, d.optIqr, d.resIqr, d.dialIqr];
+                            return {
+                                color: COLORS[k], name: NAMES[k],
+                                text: fmtMs(d[k]) + ' ' + fmtIqr(iqrs[j]) + ' ms'
+                            };
+                        });
+                    }
+                });
+
+                // ---- chart 2: ratio to Dijkstra, linear y ----------------
+                // The bounds are derived from the data on purpose: a fixed
+                // maximum would push the DMMSY-Opt point at n=1e3 (1.057) out
+                // of the plot area -- the one point where the heap trio is
+                // measurably off the Dijkstra line, which is what the caption
+                // underneath is about.
+                var ratioVals = [1];
+                data.forEach(function (d) {
+                    ratioVals.push(d.opt / d.dij, d.res / d.dij, d.dial / d.dij);
+                });
+                ratioVals = ratioVals.filter(isFinite);
+                var rLo = Math.min.apply(null, ratioVals);
+                var rHi = Math.max.apply(null, ratioVals);
+                var rPad = Math.max((rHi - rLo) * 0.12, 0.02);
+
+                renderChart(document.getElementById('ratioChart'), {
+                    width: 1040, height: 320,
+                    xScale: 'log', yScale: 'lin',
+                    xLo: xs[0], xHi: xs[xs.length - 1],
+                    yLo: rLo - rPad,
+                    yHi: rHi + rPad,
+                    xLabel: 'nodes (n)', yLabel: "Dijkstra = 1.00",
+                    xTicks: decadeTicks(xs[0], xs[xs.length - 1]),
+                    yTicks: linearTicks(rLo - rPad, rHi + rPad, 5),
+                    xs: xs,
+                    ariaLabel: 'Runtime of each engine normalised against Dijkstra. ' +
+                        'The three heap engines sit on 1.00; bpath falls from 0.64 to 0.36.',
+                    series: keys.map(function (k) {
+                        return {
+                            color: COLORS[k], stroke: STROKE[k],
+                            fill: k === 'dial' ? 'rgba(62,207,142,.10)' : null,
+                            values: data.map(function (d) { return d[k] / d.dij; })
+                        };
+                    }),
+                    tipTitle: function (i) { return 'n = ' + fmtN(data[i].n); },
+                    tipRows: function (i) {
+                        var d = data[i];
+                        return keys.map(function (k) {
+                            var r = d[k] / d.dij;
+                            return {
+                                color: COLORS[k], name: NAMES[k],
+                                text: r.toFixed(3) + '\u00d7',
+                                note: k === 'dial'
+                            };
+                        }).concat([{
+                            color: COLORS.dial, name: 'bpath speedup',
+                            text: (1 / (d.dial / d.dij)).toFixed(2) + '\u00d7 faster',
+                            note: true
+                        }]);
+                    }
+                });
+            }
+
+            // A failed load must not leave the previous run on screen: stale
+            // charts beside "no data" read as a report of the run that is no
+            // longer loaded. Tear the rendered state down so only the error
+            // shows.
+            function showError(msg) {
+                document.getElementById('statNodes').innerText = '\u2014';
+                document.getElementById('statSpeedup').innerText = 'no data';
+                document.getElementById('statAvgSpeedup').innerText = '\u2014';
+                document.getElementById('sourceIndicator').innerText = msg;
+                document.getElementById('scalingChart').innerHTML = '';
+                document.getElementById('ratioChart').innerHTML = '';
+                document.getElementById('dataTable').innerHTML = '';
+            }
+
+            // 1. Embedded script copy (works over file://).
+            if (typeof BENCHMARK_CSV_DATA !== 'undefined' && BENCHMARK_CSV_DATA.trim() !== '') {
+                updateUI(parseCSV(BENCHMARK_CSV_DATA), 'benchmark_data.js');
+            } else {
+                // 2. Fetch, when hosted over a server.
+                fetch('benchmark_data.csv')
+                    .then(function (r) {
+                        if (!r.ok) throw new Error('fetch failed');
+                        return r.text();
+                    })
+                    .then(function (t) { updateUI(parseCSV(t), 'benchmark_data.csv'); })
+                    .catch(function () { showError('benchmark_data.js not loaded'); });
+            }
+        })();
+    </script>
+</body>
+
+</html>

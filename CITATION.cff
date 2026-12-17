@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use bpath or its accompanying formalization, please cite it as below."
+title: "bpath: Span-Independent and Exact Bucket Queues for Bounded Multi-Source Relaxation"
+version: "0.1.0"
+date-released: "2026-12-17"
+doi: "10.5281/zenodo.25328477"
+url: "https://doi.org/10.5281/zenodo.25328477"
+license: "Apache-2.0"
+authors:
+  - family-names: "Yamaguchi"
+    given-names: "Dan Alec"
+    email: "danalec@gmail.com"
+    orcid: "https://orcid.org/0009-0002-9725-7779"
+    affiliation: "Independent Researcher"
+keywords:
+  - shortest-paths
+  - dijkstra
+  - dial-bucket-queue
+  - radix-heap
+  - lean4
+  - formal-verification
+preferred-citation:
+  type: article
+  authors:
+    - family-names: "Yamaguchi"
+      given-names: "Dan Alec"
+      orcid: "https://orcid.org/0009-0002-9725-7779"
+  title: "bpath: Span-Independent and Exact Bucket Queues for Bounded Multi-Source Relaxation"
+  year: 2026
+  doi: "10.5281/zenodo.25328477"
+  notes: "Preprint (34-page full manuscript and 12-page conference edition included in paper/); acknowledges Leonardo Henrique Neumann (Unicamp, https://github.com/leonardohn)."
