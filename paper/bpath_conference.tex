@@ -1,0 +1,485 @@
+%% bpath_conference.tex -- Compact Conference Edition (SIAM ALENEX / SEA / ESA Track B)
+%%
+%% Target layout: 12-14 page self-contained main paper + Bibliography + Appendix.
+%% To switch to venue-specific camera-ready classes, swap the documentclass and
+%% formatting block below:
+%%   - SEA / ESA (LIPIcs): \documentclass[a4paper,UKenglish,cleveref,autoref]{lipics-v2021}
+%%   - SIAM ALENEX:        \documentclass[twoside,leqno,twocolumn]{article} \usepackage{ltexpprt}
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amsthm}
+\usepackage{newpxtext}
+\usepackage{newpxmath}
+\usepackage{booktabs,array,tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{xurl}
+\usepackage{titlesec}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{hyperref}
+
+\definecolor{accentblue}{HTML}{1F4E79}
+\hypersetup{colorlinks=true,linkcolor=accentblue,citecolor=accentblue,urlcolor=accentblue,
+  pdftitle={bpath: Span-Independent and Exact Bucket Queues for Bounded Multi-Source Relaxation (Conference Edition)},
+  pdfauthor={Dan Alec Yamaguchi}}
+
+\usepackage{cleveref}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{0.75em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.75em}{}
+\titleformat{\subsubsection}{\normalsize\itshape}{\thesubsubsection}{0.75em}{}
+\titlespacing*{\section}{0pt}{1.8ex plus .5ex minus .2ex}{0.9ex plus .2ex}
+\titlespacing*{\subsection}{0pt}{1.4ex plus .4ex minus .2ex}{0.7ex plus .2ex}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{remark}[theorem]{Remark}
+
+\setlength{\emergencystretch}{1.2em}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries bpath: Span-Independent and Exact Bucket Queues\\[0.3em]
+for Bounded Multi-Source Relaxation}\\[1.0em]
+{\large Dan~Alec~Yamaguchi}\\[0.35em]
+{\scshape Independent Researcher} \quad\textbullet\quad
+{\small\texttt{danalec@gmail.com}} \quad\textbullet\quad
+{\small ORCID~\href{https://orcid.org/0009-0002-9725-7779}{0009-0002-9725-7779}}\\[0.5em]
+{\small Conference Manuscript --- \today\ (Full preprint and artifact: DOI~\href{https://doi.org/10.5281/zenodo.25328477}{\texttt{10.5281/zenodo.25328477}})}
+\end{center}
+
+\vspace{0.5em}
+
+\begin{abstract}
+\noindent
+Dial's bucket queue is classically analysed as $O(m+nC)$ on integer arc weights
+in $[0,C]$, where the $nC$ term stems from scanning empty buckets one index at a
+time. We show that non-negative arc weights turn queue extraction into a
+monotone successor query over a bounded ring: pairing a circular power-of-two
+ring (proven alias-free via a live-window invariant) with a two-level $64$-ary
+occupancy bitmap eliminates empty-bucket scanning, yielding
+$O(n+m+R+\sigma D_{\max}/4096)$ time under two levels (or $O(n+m\log_{64} R+R)$
+with $\lceil\log_{64}R\rceil$ levels) with zero distance clamping. Extending
+this primitive with a signed IEEE-754 order-preserving bit bijection to a lazy
+Base-16 monotone Radix~Heap, generation-stamped $O(|E_B|+|V_B|)$ sparse
+queries, cardinality/$T$-target stopping, Voronoi attribution, and same-budget
+DMSSY composition forms \texttt{bpath} (\emph{bounded paths}), with $34$
+machine-checked Lean~4 theorems (\texttt{zero sorry}). Empirically on two Linux
+hosts (96\,MiB V-Cache and 16\,MiB L3), \texttt{bpath} outperforms a tuned 4-ary
+heap Dijkstra across integer ($3.74$--$4.55\times$), continuous, exponential
+($[10^{-6},10^9]$), and sub-quantum weights up to $n=10^7$, reaches
+$1.13$--$2.52\times$ over \texttt{boost::dijkstra\_shortest\_paths}
+($1.75$--$2.71\times$ vs.\ 4-ary heap) on five real-world DIMACS, OSM, and SNAP
+networks, and reaches $12.4$--$58{,}864\times$ on sparse bounded queries. A
+faithful C implementation of the STOC~2025 $O(m\log^{2/3}n)$ DMSSY decomposition
+up to $n=10^7$ confirms $0$ incomplete sets over $6{,}600$ trials and operation
+counts within $m\log^{2/3}n$ ($0.797 \to 0.309$), while leaving wall-clock
+time $2.0$--$3.2\times$ slower than a 4-ary heap.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+Comparison-based implementations of Dijkstra's single-source shortest paths
+(SSSP) algorithm run in $O(m+n\log n)$ time \cite{dijkstra1959note,clrs2009}.
+For non-negative integer weights in $[0,C]$, Dial's bucket queue
+\cite{dial1969algorithm} drops heap maintenance for direct bucket indexing in
+$O(m+nC)$ time, and Ahuja, Orlin, and Orlin \cite{ahuja1994faster} reuse slots
+modulo a circular ring of $O(C)$ buckets; Chen, Han, and Takaoka
+\cite{chen2004improved} and related radix structures
+\cite{ahuja1990faster,goldberg1995expanding,lee1992intuitive,esfandiari2011small}
+trade buckets for level-based scanning to reach $O(m+n\log C)$. All retain a
+span term driven by locating the smallest populated bucket.
+
+We isolate why that attribution misdiagnoses the bottleneck: Dial's queue only
+ever asks for the \emph{successor} of the cursor it just drained, never for
+the minimum of an arbitrary set. Over a power-of-two circular ring of size
+$R=\mathrm{nextpow2}(\lceil\sigma W\rceil+2)$, two levels of $64$-ary occupancy
+bitmaps jump across empty intervals via hardware trailing-zero instructions,
+cutting the scan cost by $4096\times$ (and eliminating the span term under a
+bounded $\lceil\log_{64} R\rceil$-level hierarchy) while preserving exactness
+for arbitrary finite distances without a maximum-distance clamp. Paired with a
+lazy Base-16 IEEE-754 monotone Radix~Heap fallback, sparse generation-stamped
+storage, and the bounded multi-source interface of Duan, Mao, Mao, Shu, and
+Yin~\cite{duan2025dmmsy}, this yields the unified C99 engine
+\texttt{bpath}~\cite{dmmsy_artifact2026}.
+
+\paragraph{Contributions.}
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+\item \textbf{Span-independent exact circular bucket ring}
+      (Section~\ref{sec:ring}): formal drift, live-window, no-aliasing,
+      occupancy-bitmap, and expansion-locality theorems, plus an $O(n)$-capped
+      scale policy keeping small graphs L1/L2-resident and avoiding quadratic
+      blowup on long-diameter graphs.
+\item \textbf{Full-regime IEEE-754 Radix~Heap, non-SSSP \texttt{bpath}, and Lean~4 proofs}
+      (Section~\ref{sec:bpath}): an order-preserving bit bijection supporting
+      arbitrary finite floats and negative seed potentials, four adaptive
+      monotone executors, cardinality/$T$-target stopping, $O(|E_B|+|V_B|)$
+      generation-stamped sparse queries, and $34$ Lean~4 theorems (\texttt{zero sorry}).
+\item \textbf{Cross-machine, ablation, real-world Boost, and DMSSY evaluation}
+      (Section~\ref{sec:exp}): dual-host C benchmarks ($n$ up to $10^7$),
+      compile-time ablation isolating both ring optimizations, external C++/Boost
+      comparisons across five 9th~DIMACS \cite{demetrescu2009shortest},
+      DIMACS10/OSM, and SNAP \cite{leskovec2014snap} networks, an empirical audit of
+      STOC~2025 DMSSY up to $n=10^7$, and a one-command artifact package
+      (\texttt{reproduce.sh}, \texttt{Dockerfile}).
+\end{enumerate}
+
+\section{Span-Independent Exact Bucket Ring}\label{sec:ring}
+
+Let $G=(V,E)$ be a directed graph with $n=|V|$, $m=|E|$, non-negative finite
+weights $w:E\to[0,\infty)$, maximum arc weight $W=\max_e w(e)$, and source
+set $S\subseteq V$. Write $d^*(v)$ for the true shortest-path distance from $S$
+to $v$, $D_{\max}=\max_{v:d^*(v)<\infty} d^*(v)$, and fix an integer scale
+$\sigma\ge 1$ with quantisation $\phi(x)=\lfloor\sigma x+\tfrac12\rfloor$.
+Write $C:=\lceil\sigma W\rceil$ and select a power-of-two ring size
+$R=\max\bigl(64,\,\mathrm{nextpow2}(C+2)\bigr)\le 2^{20}$ (coarsened dynamically
+to $O(n)$ when beneficial, or handed off when $w_{\max}$ exceeds ring limits).
+
+\begin{lemma}[Drift and live window]\label{lem:drift_win}
+$\phi$ is non-decreasing and satisfies $\phi(x+\Delta)-\phi(x)\le C$ for all
+$x\ge 0$ and $0\le\Delta\le W$. If seeds are injected lazily in non-decreasing
+$\phi(d_0(s))$ order as the cursor $\mathit{cur}$ advances, then at every step
+every queued entry $(q,v)$ obeys $\mathit{cur}\le q\le\mathit{cur}+C$.
+\end{lemma}
+
+\begin{lemma}[No aliasing and occupancy agreement]\label{lem:noalias_bm}
+Since $C+1\le R$, the modular slot map $q\mapsto q\bmod R$ is injective on live
+distances $[\mathit{cur},\mathit{cur}+C]$, so every entry in a slot shares one
+quantised distance $\mathrm{bq}[b]$. Maintaining a slot occupancy bitmap
+$\mathrm{occ}_0[0..R/64)$ and word-summary bitmap $\mathrm{occ}_1[0..R/4096)$
+returns the occupied slot of smallest live distance strictly above
+$\mathit{cur}$ via $\mathrm{Next}(b)$ using at most two \texttt{ctz64} scans
+over non-empty words and touching zero empty intermediate slots.
+\end{lemma}
+
+\begin{theorem}[Queue exactness and work]\label{thm:ring_main}
+Algorithm~\ref{alg:conf_sssp} terminates and computes exact shortest-path
+distances in real arithmetic without discarding any relaxation on account of
+distance. Let $E_v$ be the number of expansions of vertex $v$ and $P\le\sum_v
+E_v\deg^+(v)$ the total pushes:
+\begin{enumerate}[leftmargin=1.6em,itemsep=1pt]
+\item Space is $O(n+m+R)$ words when $E_v\le 1$, via free-list slot recycling
+      keeping live storage $O(\min(P,m))$ rather than $O(P)$ pushes.
+\item Every vertex $v$ is expanded at only one cursor value $c=\phi(d)$
+      (expansion locality), confining duplicate real-weight expansions to a
+      single drain.
+\item Total running time is
+      $O\bigl(n+m+R+\sum_v E_v\deg^+(v)+\sigma D_{\max}/4096\bigr)$ under
+      the two-level bitmap, or $O\bigl(n+m+R+\log_{64}(R)\sum_v E_v\deg^+(v)\bigr)$
+      with an $L=\lceil\log_{64} R\rceil$-level bitmap hierarchy. For integral
+      weights at $\sigma=1$ ($E_v\le 1$, $P\le m$), this yields
+      $O(n+m+C+D_{\max}/4096)$ (or $\Theta(n+m)$ when $C, D_{\max}/4096 = O(n+m)$).
+\end{enumerate}
+\end{theorem}
+
+\begin{algorithm}[t]
+\caption{\textsc{BucketPhase}$(G,S,d_0,B,\sigma)$ (abbreviated)}
+\label{alg:conf_sssp}
+\begin{algorithmic}[1]
+\State $\phi(x)\gets\lfloor\sigma x+\tfrac12\rfloor$; sort $S$ by $\phi(d_0(s))$ into $\tau$; set $\mathit{cur}\gets\tau_1$, inject seeds at $\mathit{cur}$
+\While{live entries $>0$ \textbf{or} uninjected seeds $\le B$ remain}
+  \State $b\gets\mathit{cur}\bmod R$; drain $\mathrm{head}[b]$: pop $(q,v)$, skip if $\phi(d(v))\ne\mathit{cur}$; else relax $(v,x)$ iff $d(v)+w(v,x)<\min(d(x),B^+)$ and push $(\phi(d(x)),x)$
+  \State clear bit $b$ in $\mathrm{occ}_0$ (and $\mathrm{occ}_1$ if word is zero); advance $\mathit{cur}\gets\min(\mathrm{bq}[\mathrm{Next}(b)],\,\text{next seed }\phi)$ and inject seeds $\phi\le\mathit{cur}$
+\EndWhile
+\end{algorithmic}
+\end{algorithm}
+
+Full proofs of Lemmas~\ref{lem:drift_win}--\ref{lem:noalias_bm} and
+Theorem~\ref{thm:ring_main} appear in Appendix~\ref{app:proofs}. Crucially,
+floating-point evaluation introduces rounding in $d(u)+w(u,x)$ and $\phi$; in
+C, we enforce $\sigma w_{\max} < 2^{t-3}$ (where $t=53$ for \texttt{double})
+and hand any graph exceeding \texttt{DIAL\_RING\_CAP}, dynamic precision, or
+sub-quantum thresholds ($\sigma w_{\max} < 1$) to our exact IEEE-754 Radix~Heap.
+
+\section{IEEE-754 Radix~Heap, Generalized \texttt{bpath}, and Lean~4 Proofs}\label{sec:bpath}
+
+\paragraph{Signed IEEE-754 Radix~Heap fallback.}
+Extending Ahuja et al.~\cite{ahuja1990faster} to signed 64-bit \texttt{double}
+(and 32-bit \texttt{float}) values, \texttt{weight\_to\_ord64} maps canonical
+IEEE-754 bits $(s,u)$ into $[0,2^W)$ via $\iota_W(s,u)=2^{W-1}+u$ if $s=0$ (or
+$u=0$) and $(2^{W-1}-1)-u$ otherwise, preserving exact floating-point order
+with zero quantisation loss. Keys strictly above $m=\mathit{last\_deleted}$
+enter bucket $(g,d)$ with $g=\lfloor\log_{16}(x\oplus m)\rfloor\in\{0,\dots,15\}$
+and nibble $d=\lfloor x/16^g\rfloor\bmod 16\in\{1,\dots,15\}$, tracked by a
+34-byte summary bitmap for $O(1)$ extraction via two \texttt{ctz64} calls.
+Multi-entry non-empty buckets run a single-pass in-place compaction that skips
+stale entries, extracts the minimum live key $m'$, bulk-appends $m'$ ties into
+$b_0$, and redistributes only keys $x>m'$ downward.
+
+\begin{theorem}[Radix~Heap exactness and strict descent]\label{thm:conf_radix}
+Every non-$b_0$ digit lies in $[1,2^r-1]$; lexicographic bucket order agrees
+with key order so the minimum live key of the first occupied bucket is a global
+minimum; advancing $m\to m'$ preserves all keys in strictly higher buckets; and
+every remaining live key moves to a strictly smaller group $g'<g$, bounding
+re-insertions to at most $\lceil W/4\rceil=16$ per push ($8$ for \texttt{float})
+with zero comparison sorting.
+\end{theorem}
+
+\paragraph{Generalized \texttt{bpath} contract and sparse queries.}
+Using the signed bijection $\iota_W$, non-negative edge weights $w\ge 0$ retain
+monotone extraction even under arbitrary finite \emph{signed} seed potentials
+$d_0:S\to\mathbb{R}$. \texttt{include/bpath.h} exposes
+$\mathrm{BPath}(G,S,d_0,B,K,T)$, combining inclusive/exclusive budgets,
+$K$-nearest cardinality stopping with exact raised boundary $B'$, first- or
+all-target stopping ($T\subseteq V$), Voronoi root tracking, and an adaptive
+four-executor dispatcher (\texttt{heap4} for tiny $n\le 2048$ or $K\le 64$;
+\texttt{dial2}; \texttt{radix2} on extreme $\ge 2^{30}$ spreads at $n\ge
+2\times 10^6$; \texttt{radix16} otherwise). For local queries,
+\texttt{bpath\_query\_sparse\_ws} stamps arrays with a 32-bit generation
+counter $g$ instead of clearing $O(n)$ buffers per call, achieving
+$O(|E_B|+|V_B|)$ sublinear work.
+
+\begin{remark}[Same-budget DMSSY composition]\label{rem:conf_comp}
+When \texttt{Phase} composes with DMSSY pivot recursion \cite{duan2025dmmsy},
+recursive sub-calls must preserve the full budget $B$ rather than halving to
+$B/2$: because the bottom phase relaxes only on strict improvement, a $B/2$-cut
+drops vertices whose paths traverse recursive pivots to distances in $(B/2,B]$.
+\end{remark}
+
+\subsection{Formal verification and validated composition}\label{sec:validated}
+All mathematical contracts rest on $34$ theorems across six modules in
+\texttt{lean/} (\texttt{Bms.lean}, \texttt{Prune.lean}, \texttt{Compose.lean},
+\texttt{Rounds.lean}, \texttt{Radix.lean}, \texttt{Bpath.lean}) audited by
+\texttt{tools/check\_lean\_axioms.py} with \texttt{zero sorry} and only Lean's
+three standard axioms (\texttt{propext}, \texttt{Classical.choice},
+\texttt{Quot.sound}), covering same-budget composition, the $B/2$ chain
+counterexample, IEEE-754 bijection, Radix-16 strict descent, two-executor
+equivalence, and $K$/target/sparse stopping (Table~\ref{tab:lean},
+Appendix~\ref{app:proofs}).
+
+\section{Experimental Evaluation}\label{sec:exp}
+
+We summarize experiments on two pinned-core Linux hosts: an AMD Ryzen~9~7950X3D
+($96$\,MiB V-Cache, \texttt{gcc 16.2} / \texttt{clang 19.1.7}) and an AMD
+Ryzen~7~255 ($16$\,MiB L3, CachyOS \texttt{7.3.8}, \texttt{gcc 16.2.1} /
+\texttt{clang++ 23.1.7}, Boost~1.92.0). Every solver passes exact distance
+verification ($\le 10^{-6}$ relative error) before any timed iteration, and
+every table traces to a tracked log under \texttt{results/runs/}.
+
+\subsection{Canonical SSSP, long-diameter linearisation, and ring ablation}
+
+Table~\ref{tab:random} shows canonical $m=5n$ uniform $[0,100)$ random SSSP up
+to $n=10^6$ (15 rounds, 256\,MiB cache flush per sample): \texttt{bpath}
+accelerates from $1.55\times$ at $n=10^3$ to \textbf{$2.53\times$} at $n=10^6$
+($2.32$--$2.79\times$ across full replications), while heap-base DMSSY variants
+sit at $0.97$--$1.06\times$ (within noise of Dijkstra). On the bucket-visit
+and long-diameter probes (Tables~\ref{tab:visits}--\ref{tab:chain},
+Appendix~\ref{app:extra}), linear scanning visits $68$--$90\%$ empty slots on
+random graphs and scales quadratically on weight-spaced chains ($554.7$\,ms at
+$n=10^5$), whereas the two-level bitmap reduces empty visits to $0$ and restores
+linear scaling ($0.338$\,ms, $1641\times$ faster).
+
+A four-variant compile-time ablation on the Ryzen~7~255
+(\path{tools/probe_ablation.c}, \path{results/runs/probe_ablation_2026-12-17.txt})
+isolates both the $\Theta(n)$ ring cap and bitmap successor: disabling both
+(\path{-DDIAL_LINEAR_CURSOR} and \path{-DDIAL_CAP_RING_TO_N=0}) drops $n=10^3$
+from $0.019$\,ms ($2.15\times$ Dijkstra) to $0.642$\,ms ($0.07\times$); enabling
+the cap alone recovers $0.029$\,ms ($1.51\times$), the bitmap alone recovers
+$0.036$\,ms ($1.74\times$), and combining both achieves $0.019$\,ms
+($2.15\times$) and $0.484$\,ms ($2.22\times$) at $n=10^4$.
+
+\input{tables/random}
+
+\subsection{All-regime scaling, non-SSSP workloads, and 16~MiB L3 validation}
+
+On the 4-regime sweep up to $n=10^7$ ($m=2n$,
+\path{results/runs/probe_radix16_opt_2026-12-14.txt}),
+switching non-representable and sub-quantum graphs to the Base-16 IEEE-754
+Radix~Heap beats 4-ary Dijkstra across every regime for $n\ge 10^4$:
+$3.74$--$4.49\times$ on integers, $2.74$--$3.72\times$ on uniform reals,
+$1.27$--$2.19\times$ on exponential reals spanning $[10^{-6},10^9]$, and
+$1.67$--$1.83\times$ on sub-quantum reals in $[10^{-9},10^{-6}]$. Table~\ref{tab:bpath}
+reports generalized non-SSSP performance ($9.37$--$56{,}106\times$ on local
+queries, $1.57$--$1.95\times$ on dense Voronoi with zero or signed potentials),
+and Table~\ref{tab:cachyos} confirms the same advantage holds with $6\times$ less
+L3 cache across both \texttt{gcc 16.2.1} and \texttt{clang 23.1.7}.
+
+\input{tables/bpath}
+\input{tables/cachyos}
+
+\subsection{Real-world road, OpenStreetMap, and SNAP graphs vs.\ C++/Boost}
+
+We benchmark five public graphs from the 9th~DIMACS Implementation Challenge
+\cite{demetrescu2009shortest}, DIMACS10/SuiteSparse, and SNAP
+\cite{leskovec2014snap} on identical pre-built contiguous CSR graphs outside the
+timed loop (\texttt{tools/probe\_external.cpp}, Boost~1.92.0~\cite{siek2002boost},
+core~1 pinned, median of 5 runs; Table~\ref{tab:realworld}). \texttt{bpath}
+autonomously selects \texttt{dial2} on every instance and leads C 4-ary heap
+(\texttt{dij4}) by \textbf{$1.75$--$2.71\times$}, \texttt{std::priority\_queue} by
+\textbf{$1.80$--$2.67\times$}, \texttt{boost::heap::pairing\_heap} by
+\textbf{$3.78$--$4.82\times$}, and Boost.Graph CSR by \textbf{$1.13$--$2.52\times$}
+($2.12$--$2.52\times$ on the three million-vertex networks). On real-road
+non-SSSP queries over NYC and Bay Area, \texttt{bpath\_query\_sparse\_ws} runs
+\textbf{$12.4$--$1{,}587\times$} faster than full Dijkstra and $128$-seed Voronoi
+runs \textbf{$2.50$--$2.65\times$} faster than \texttt{std::priority\_queue}.
+
+\input{tables/realworld}
+
+\subsection{Empirical audit of STOC~2025 DMSSY up to \texorpdfstring{$n=10^7$}{n=10\^{}7}}
+
+Our faithful C port of DMSSY Algorithms~1--3~\cite{duan2025dmmsy} in
+\texttt{src/duan7.c} enforces exact block-pull and frontier invariants,
+recording $0/0/0$ incomplete sets across $6{,}600$ six-regime trials and
+confirming that operation counts fall monotonically within the $m\log_2^{2/3}n$
+envelope (\textsc{relax\_scans}$/m$ falls from $1.671$ to $0.826$; total
+operations/$m\log_2^{2/3}n$ falls from $0.797$ to $0.309$ at $n=10^7$).
+Nevertheless, constant factors leave wall-clock runtime \textbf{$2.0$--$3.2\times$
+slower} than a 4-ary heap at $n\ge 10^4$ (full counters in Tables~\ref{tab:duan7}--\ref{tab:duan7sc},
+Appendix~\ref{app:extra}), and replacing the heap base case with our $O(1)$
+bucket queue confirms that recursive pivot decomposition cannot pay when the
+primitive itself already extracts in constant time.
+
+\section{Related Work and Conclusion}\label{sec:related_conc}
+
+Bucketed Dijkstra variants begin with Dial~\cite{dial1969algorithm} and Ahuja et
+al.'s circular array~\cite{ahuja1994faster}; radix heaps \cite{ahuja1990faster}
+and multi-level buckets \cite{chen2004improved,goldberg1995expanding,lee1992intuitive}
+trade bucket width for key comparisons, while Zwick~\cite{zwick1998accelerating}
+and Ramalingam et al.~\cite{ramalingam2003} underscore how extraction constants
+and array-level cache locality govern practical SSSP time once algorithmic work
+nears $O(m+n)$.
+
+Removing Dial's empty-slot scan via a two-level occupancy bitmap and
+no-aliasing modular ring makes bucketed SSSP independent of the distance span in
+both space and query work, while pairing that ring with an IEEE-754 Base-16
+Radix~Heap and generation-stamped sparse storage extends exact sub-comparison
+performance across synthetic, exponential, sub-quantum, non-SSSP, and real-world
+DIMACS/OSM/SNAP networks with $34$ Lean~4 theorems and one-command artifact
+reproducibility.
+
+\section*{Acknowledgments}
+
+The author gratefully acknowledges
+\href{https://github.com/leonardohn}{Leonardo~Henrique~Neumann} (University of
+Campinas --- Unicamp, \url{https://github.com/leonardohn}) for insightful
+discussions and constructive feedback on this work.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\clearpage
+\appendix
+
+\section{Proofs and Formal Mechanization Summary}\label{app:proofs}
+
+\begin{proof}[Proof of Lemma~\ref{lem:drift_win}]
+Monotonicity of $\phi(x)=\lfloor\sigma x+\tfrac12\rfloor$ follows from $\sigma\ge
+1$. Using $\lfloor A+t\rfloor\le\lfloor A\rfloor+\lceil t\rceil$ for
+$t=\sigma\Delta\le\sigma W$ yields
+$\phi(x+\Delta)-\phi(x)\le\lceil\sigma\Delta\rceil\le C$. For the window
+invariant, induction on queue operations keeps all live $q\ge\mathit{cur}$
+because clearing slot $b=\mathit{cur}\bmod R$ drains all entries at
+$\mathit{cur}$ (including zero-weight pushes) before advancing $\mathit{cur}$
+to $\min(\mathrm{bq}[\mathrm{Next}(b)],\,\text{next seed }\phi)>\mathit{cur}$.
+Any push created during a drain satisfies $q=\phi(d(v)+w(v,x))\le\phi(d(v))+C=
+\mathit{cur}+C$, and lazy seeds are injected at $q=\mathit{cur}$, preserving
+$\mathit{cur}\le q\le\mathit{cur}+C$.
+\end{proof}
+
+\begin{proof}[Proof of Lemma~\ref{lem:noalias_bm}]
+By Lemma~\ref{lem:drift_win}, live distances lie in an integer interval of size
+$C+1\le R$. Two distinct values $q_1\ne q_2$ with $q_1\equiv q_2\pmod R$ would
+satisfy $|q_1-q_2|\ge R>C$, contradiction. Thus slot $b$ holds one unique
+quantised distance $\mathrm{bq}[b]$. Occupancy bits in $\mathrm{occ}_0$ are set
+iff slot $b$ is non-empty, and $\mathrm{occ}_1$ summarizes non-zero words of
+$\mathrm{occ}_0$; scanning forward modulo $R$ meets slots in strictly
+increasing order of distance in $(\mathit{cur},\mathit{cur}+C]$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:ring_main}]
+Exact walk feasibility and shortest-path attainment hold by minimal counterexample
+on $(d^*(v),\text{hop count})$: since the cursor never passes a live queue entry
+(Lemma~\ref{lem:drift_win}), every reachable vertex $v$ is eventually drained
+at $\phi(d^*(v))$ and expanded with $d(v)=d^*(v)$, discarding nothing except
+superseded stale copies.
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+\item \emph{Space}: Recycling consumed handles through a free list bounds slot
+      allocation by the peak live count $L\le P\le\sum_v E_v\deg^+(v)$, plus
+      $O(R)$ ring/bitmap words and $O(n+m)$ CSR/label storage.
+\item \emph{Expansion locality}: If $v$ passes the staleness test
+      $\phi(d(v))=\mathit{cur}$ at times $t\le t'$, non-increasing labels and
+      monotone $\phi$ force $\phi(d(v))_{t'}\le\mathit{cur}_t$, while the
+      second test requires equality, forcing $\mathit{cur}_t=\mathit{cur}_{t'}$.
+\item \emph{Time}: $A\le P+|S|$ advances consume at least one live entry or
+      seed each. Within $[\mathit{cur}+1,\mathit{cur}+C]$, an advance touches
+      $O(1)$ $\mathrm{occ}_0$ words if within $64$ slots and at most
+      $\lceil(C+1)/4096\rceil+1$ words of $\mathrm{occ}_1$ otherwise. Across
+      total cursor span $Q\le\sigma D_{\max}+1$, each $\mathrm{occ}_1$ word is
+      skipped at most once per turn of $R$, totaling
+      $O(A+(R/4096)\lceil Q/R\rceil)=O(P+|S|+\sigma D_{\max}/4096)$ under two
+      levels (or $O((P+|S|)\log_{64} R)$ under $L=\lceil\log_{64} R\rceil$
+      levels). Integral $\sigma=1$ makes $\phi(x)=x$ injective, so $E_v\le 1$
+      and $P\le m$.
+\end{enumerate}
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:conf_radix} and Proposition Summary]
+Because $\iota_W$ strictly preserves IEEE-754 total order on finite non-NaN
+values, bucket digit invariants follow by base-$2^r$ interval arithmetic: keys
+$x>m$ sharing higher digits with $m$ above group $g$ satisfy $\lfloor
+m/2^{rg}\rfloor\bmod 2^r < \lfloor x/2^{rg}\rfloor\bmod 2^r$, ensuring
+lexicographic group-digit order matches numerical order while leaving higher
+buckets invariant when $m$ increases to $m'\in(g,d)$. Every live $x>m'$ moved
+from $(g,d)$ agrees with $m'$ down through group $g$, forcing $g'<g$ and hence
+$\le G=\lceil W/r\rceil$ moves per key. Generation-stamped arrays replace $O(n)$
+resets because incrementing $g$ makes all prior stamps unequal to $g$ in $O(1)$
+time.
+\end{proof}
+
+\input{tables/lean}
+
+\section{Extended Experimental Tables}\label{app:extra}
+
+\input{tables/visits}
+\input{tables/chain}
+\input{tables/scale}
+
+\begin{table}[t]
+\centering
+\caption{STOC~2025 DMSSY~\cite{duan2025dmmsy} (\texttt{src/duan7.c}) beside
+our primitive and 4-ary heap on constant-degree integral graphs ($m=2n$, ms,
+median of 3). Source: \texttt{results/runs/probe\_duan7\_2026-12-13.txt}.}
+\label{tab:duan7}
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+$n$ & decomposition & $+$bucket & primitive & heap & decomp./heap \\
+\midrule
+$10^3$  & $0.146$    & $0.097$    & $0.015$    & $0.021$    & $7.0$ \\
+$10^4$  & $1.809$    & $1.912$    & $0.157$    & $0.566$    & $3.2$ \\
+$10^5$  & $25.842$   & $26.366$   & $2.192$    & $8.262$    & $3.1$ \\
+$10^6$  & $591.579$  & $596.044$  & $74.283$   & $285.286$  & $2.1$ \\
+$10^7$  & $8876.965$ & $9738.542$ & $1384.759$ & $4353.146$ & $2.0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{DMSSY operation counts against $m\log_2^{2/3} n$ on constant-degree
+integral graphs ($m=2n$). Source: \texttt{results/runs/probe\_duan7\_2026-12-13.txt}.}
+\label{tab:duan7sc}
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+$n$ & \textsc{relax\_scans} & scans/$m$ & $m\log^{2/3}n$ & ratio & ops & ops/scale \\
+\midrule
+$10^3$ & $3342$     & $1.671$ & $9262$      & $0.361$ & $7378$     & $0.797$ \\
+$10^4$ & $25730$    & $1.286$ & $112201$    & $0.229$ & $65808$    & $0.587$ \\
+$10^5$ & $198552$   & $0.993$ & $1301978$   & $0.153$ & $562367$   & $0.432$ \\
+$10^6$ & $1745172$  & $0.873$ & $14702493$  & $0.119$ & $5197996$  & $0.354$ \\
+$10^7$ & $16525136$ & $0.826$ & $162937922$ & $0.101$ & $50377817$ & $0.309$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
