@@ -1,0 +1,35 @@
+{
+  "title": "bpath: Span-Independent and Exact Bucket Queues for Bounded Multi-Source Relaxation",
+  "version": "0.1.0",
+  "doi": "10.5281/zenodo.25328478",
+  "upload_type": "software",
+  "publication_date": "2026-12-17",
+  "license": "Apache-2.0",
+  "access_right": "open",
+  "creators": [
+    {
+      "name": "Yamaguchi, Dan Alec",
+      "affiliation": "Independent Researcher",
+      "orcid": "0009-0002-9725-7779"
+    }
+  ],
+  "contributors": [
+    {
+      "name": "Neumann, Leonardo Henrique",
+      "affiliation": "University of Campinas (Unicamp)",
+      "type": "Other"
+    }
+  ],
+  "keywords": [
+    "shortest paths",
+    "Dijkstra",
+    "Dial bucket queue",
+    "radix heap",
+    "bounded multi-source shortest paths",
+    "C99",
+    "Lean 4",
+    "formal verification",
+    "algorithm engineering"
+  ],
+  "description": "<p><strong>bpath</strong> (bounded paths) is a C99/C11 shortest-path and generalized bounded multi-source solver combining a two-level occupancy-bitmap circular Dial ring, a Base-16 IEEE-754 monotone Radix Heap fallback, generation-stamped sublinear sparse queries, and same-budget pivot composition, with 34 machine-checked theorems in Lean 4 (zero <code>sorry</code>).</p><p>This archive includes the full C/C++ implementation, Lean 4 formalization, raw logs across dual Linux hosts and five real-world DIMACS/OSM/SNAP networks vs. Boost.Graph and Boost.Heap, single-command artifact reproduction (<code>./reproduce.sh</code>, <code>Dockerfile</code>), the full 34-page preprint (<code>paper/bpath.pdf</code>), and the compact conference edition (<code>paper/bpath_conference.pdf</code>).</p>"
+}

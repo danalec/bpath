@@ -1,0 +1,36 @@
+% Real-world networks and external C++/Boost baselines on CachyOS (Ryzen 7 255,
+% clang++ 23.1.7, Boost 1.92.0, core 1 pinned, median of 5 rounds).
+% Source: results/runs/probe_realworld_2026-12-17.txt.
+\begin{table}[t]
+\centering
+\caption{Real-world graphs against external C++ and Boost baselines (AMD
+Ryzen~7~255, \texttt{clang++ 23.1.7 -O3 -march=native}, Boost~1.92.0, core~1
+pinned, median of 5 runs on identical pre-built CSR structures after exact
+distance verification). Top: full-graph SSSP across 9th~DIMACS road networks
+\cite{demetrescu2009shortest}, DIMACS10/OSM \cite{leskovec2014snap}, and SNAP
+graphs against C 4-ary heap (\texttt{dij4}), \texttt{std::priority\_queue}
+(\texttt{pq}), \texttt{boost::heap::pairing\_heap} (\texttt{bheap}), and
+\texttt{boost::dijkstra\_shortest\_paths} (BGL, \cite{siek2002boost}). Bottom:
+NYC/BAY road sparse isochrones and $|S|=128$ Voronoi. Source:
+\texttt{results/runs/probe\_realworld\_2026-12-17.txt}.}
+\label{tab:realworld}
+\scriptsize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+graph & $n$ & $m$ & \texttt{bpath} & \texttt{dij4} & \texttt{pq} & \texttt{bheap} & BGL & vs.\ BGL \\
+\midrule
+\texttt{USA-road-d.NY}  & $264{,}346$   & $733{,}846$   & $23.434$  & $41.706$  & $43.529$  & $96.490$  & $27.536$  & $1.18\times$ \\
+\texttt{USA-road-d.BAY} & $321{,}270$   & $800{,}172$   & $28.570$  & $50.062$  & $51.362$  & $113.671$ & $32.244$  & $1.13\times$ \\
+\texttt{belgium\_osm}   & $1{,}441{,}295$ & $3{,}099{,}940$ & $88.743$ & $227.936$ & $236.329$ & $405.044$ & $187.965$ & $2.12\times$ \\
+\texttt{roadNet-CA}     & $1{,}965{,}206$ & $5{,}533{,}214$ & $118.858$ & $321.799$ & $317.120$ & $573.283$ & $258.114$ & $2.17\times$ \\
+\texttt{web-Google}     & $875{,}713$   & $5{,}105{,}039$ & $68.232$  & $162.411$ & $132.549$ & $258.132$ & $171.775$ & $2.52\times$ \\
+\addlinespace
+\multicolumn{9}{@{}l}{\emph{Real-road non-SSSP workloads (\texttt{USA-road-d.NY} / \texttt{USA-road-d.BAY}; ratios vs.\ full \texttt{dij4} or \texttt{pq})}} \\
+\midrule
+sparse $K=128$   & \multicolumn{2}{l}{settled $=128$ vs.\ full \texttt{dij4}} & $0.019$ / $0.026$ & $30.65$ / $36.69$ & --- & --- & --- & $1587\times$ / $1419\times$ \\
+sparse $K=32{,}768$ & \multicolumn{2}{l}{settled $=32{,}768$ vs.\ full \texttt{dij4}} & $2.495$ / $2.580$ & $30.98$ / $36.02$ & --- & --- & --- & $12.4\times$ / $14.0\times$ \\
+Voronoi ($|S|=128$) & \multicolumn{2}{l}{all reachable vs.\ \texttt{pq} / \texttt{bheap}} & $16.67$ / $19.71$ & --- & $44.15$ / $49.24$ & $101.5$ / $115.8$ & --- & $2.65\times$ / $2.50\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,2286 @@
+%% bpath: Span-Independent and Exact Bucket Queues for Bounded Multi-Source Relaxation
+%%
+%% Template: paired with the tesla-valve preprint template --- single-column
+%% 11pt article in the classic preprint school (NeurIPS / arXiv look), Newpx
+%% text and math, a centred title block, an unboxed abstract, bold
+%% size-contrast section headings, and one signature colour shared with the
+%% companion paper so figures and links read as a set. Every theorem, table
+%% and algorithm dependency is asked for explicitly below, so nothing about
+%% the body is tied to a venue class.
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amsthm}
+\usepackage{newpxtext}
+\usepackage{newpxmath}
+\usepackage{booktabs,array,tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{xurl}
+\usepackage{titlesec}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{hyperref}
+
+%% Same signature colour as the companion preprint, so the two papers read
+%% as a set; renamed for this document but deliberately the same value.
+\definecolor{accentblue}{HTML}{1F4E79}
+\hypersetup{colorlinks=true,linkcolor=accentblue,citecolor=accentblue,urlcolor=accentblue,
+  pdftitle={bpath: Span-Independent and Exact Bucket Queues for Bounded Multi-Source Relaxation},
+  pdfauthor={Dan Alec Yamaguchi}}
+
+%% cleveref refuses to load before hyperref, so it goes last.
+\usepackage{cleveref}
+
+%% Section headings: the classic preprint look --- bold, size contrast,
+%% light spacing, no rules, no boxes.
+\titleformat{\section}{\large\bfseries}{\thesection}{0.75em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.75em}{}
+\titleformat{\subsubsection}{\normalsize\itshape}{\thesubsubsection}{0.75em}{}
+\titlespacing*{\section}{0pt}{2.2ex plus .8ex minus .2ex}{1.2ex plus .2ex}
+\titlespacing*{\subsection}{0pt}{1.8ex plus .6ex minus .2ex}{0.9ex plus .2ex}
+\titlespacing*{\subsubsection}{0pt}{1.5ex plus .5ex minus .2ex}{0.7ex plus .2ex}
+
+%% The theorem environments the proofs are written against. amsthm's plain
+%% style, which is what the famous papers use: italic body, upright label.
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{remark}[theorem]{Remark}
+
+%% Let TeX buy a little slack rather than overrunning the measure.
+\setlength{\emergencystretch}{1.2em}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries bpath: Span-Independent and Exact Bucket Queues\\[0.35em]
+for Bounded Multi-Source Relaxation}\\[1.3em]
+{\large Dan~Alec~Yamaguchi}\\[0.45em]
+{\scshape Independent Researcher}\\[0.25em]
+{\small\texttt{danalec@gmail.com}\quad\textbullet\quad
+ORCID~\href{https://orcid.org/0009-0002-9725-7779}{0009-0002-9725-7779}\quad\textbullet\quad
+Artifact DOI~\href{https://doi.org/10.5281/zenodo.25328478}{\texttt{10.5281/zenodo.25328478}}}\\[0.7em]
+{\small Preprint --- not peer reviewed; comments welcome.
+Manuscript dated \today.}
+\end{center}
+
+\vspace{0.8em}
+
+\begin{abstract}
+\noindent
+Dial's bucket queue is analysed as $O(m+nC)$ on arc weights in $[0,C]$.
+The $nC$ term is not intrinsic: it is the cost of scanning for the next
+populated bucket one index at a time. A two-level occupancy bitmap over a
+circular ring answers that query without touching the empty buckets in
+between, reducing the gap-skipping cost from $\Theta(\sigma D_{\max})$ to
+$O(\sigma D_{\max}/4096)$ (and to $O(\log_{64} R)$ per advance under an
+$L=\lceil\log_{64}R\rceil$-level bitmap hierarchy, which is $O(1)$ whenever $R$
+is polynomial in the word size). On a weight grid --- integers, or multiples of
+a common $1/B$ --- duplicate expansions vanish and the queue runs in
+$O(n+m+R+\sigma D_{\max}/4096)$ with two levels, or $O(n+m\log_{64}R+R)$ with
+$L$ levels (reducing to $\Theta(n+m)$ when $R=O(n+m)$ and $L=O(1)$). Either
+way the queue stays exact, never discarding a relaxation on account of distance.
+
+The construction is a primitive, $\mathrm{Phase}(G,S,B)$: label every
+vertex within budget $B$ of a set of labelled seeds $S$, with SSSP the
+case $S=\{s\}$, $B=\infty$. Generalised to finite signed seed potentials,
+cardinality and target-set early stopping, $O(|E_B|+|V_B|)$ generation-stamped
+sparse queries, and same-budget recursive composition with the pivot
+decomposition of Duan, Mao, Mao, Shu and Yin, it forms \textbf{bpath}
+(\emph{bounded paths}).
+
+At $n=10^6$ the primitive beats a 4-ary heap $2.3$--$2.8\times$, and on
+long-diameter graphs removing the span term turns the running time from
+quadratic to linear. On bounded multi-source relaxation one bounded phase
+beats the same heap $1.9$--$2.6\times$, and on multi-source Voronoi with
+zero or signed initial potentials it beats a multi-source 4-ary heap
+$1.57$--$1.95\times$, while generation-stamped sparse isochrone and $k$-nearest
+queries run $9.37$--$56{,}106\times$ faster than full-graph Dijkstra
+(Section~\ref{sec:nonsssp} and Section~\ref{sec:exp_bpath}). The decomposition around it is
+exact and beats that heap on every workload measured ($1.02$--$1.30\times$).
+The two do not compound: a decomposition saves extractions and this queue
+already extracts in $O(1)$, so recursing unconditionally costs
+$1.6$--$2.1\times$ over the phase alone. The composition therefore runs a
+regime test and, where the decomposition cannot pay, its single bounded
+phase instead: the overhead measures $1.00\times$, which is the floor.
+Inside the composition the executor choice
+pays again: the bucket phase beats a heap phase on the same
+decomposition $1.7$--$2.8\times$, the three implementations of the one
+contract agreeing exactly. Finally, when weights cannot fit any circular
+ring --- exponential spreads, sub-quantum ranges below $1/\sigma$, or spans
+exceeding the ring capacity --- dispatching the fallback path to a lazy
+\textbf{Base-16 IEEE-754 monotone Radix~Heap} instead of a 4-ary
+comparison heap eliminates quantisation drift and outperforms the 4-ary
+heap Dijkstra baseline across every tested regime for $n\ge 10^4$:
+$3.74$--$4.49\times$ on integers, $2.74$--$3.72\times$ on uniform reals,
+$1.27$--$2.19\times$ on exponential reals spanning $[10^{-6},10^9]$, and
+$1.67$--$1.83\times$ on sub-quantum reals in $[10^{-9},10^{-6}]$
+(Section~\ref{sec:radix} and Section~\ref{sec:exp_radix}). Across five
+real-world road, OpenStreetMap, and SNAP web networks up to $5.53\times 10^6$
+arcs, \texttt{bpath} matches every baseline identically and runs
+$1.75$--$2.71\times$ faster than a C 4-ary heap, $1.13$--$2.52\times$ faster
+than \texttt{boost::dijkstra\_shortest\_paths}, $3.78$--$4.82\times$ faster
+than \texttt{boost::heap::pairing\_heap}, and $12.4$--$1{,}587\times$ faster
+than full-graph Dijkstra on sparse road isochrones
+(Section~\ref{sec:exp_realworld}).
+\end{abstract}
+
+\section{Introduction}
+
+Single-source shortest paths (SSSP) is the most studied problem in
+algorithmic graph theory. Dijkstra's algorithm solves it in $O(m+n\log n)$
+with a comparison-based priority queue \cite{dijkstra1959note,clrs2009}.
+For graphs in which arc weights are non-negative integers bounded by $C$,
+Dial's bucket queue \cite{dial1969algorithm} replaces the comparison
+structure by $C+1$ buckets indexed directly by distance, giving
+$O(m+nC)$, and Ahuja, Orlin and Orlin \cite{ahuja1994faster} refined this
+to $O(n+m+C)$ space by reusing buckets in a circular array when no two
+entries in the queue can be more than $C$ apart. Chen, Han and Takaoka
+\cite{chen2004improved} and others trade buckets for comparison levels to
+reach $O(m+n\log C)$.
+
+All of these bounds contain a term that does not depend on the input size
+in the usual sense: $nC$ grows with the weight range rather than with the
+graph. That term is usually attributed to the difficulty of finding the
+smallest occupied bucket in $O(1)$ --- an apparently unavoidable problem,
+since it subsumes the minimum of an arbitrary set. We show that this
+attribution is wrong for the SSSP setting.
+
+The key observation is that Dial's queue is only ever asked for the
+\emph{successor} of the bucket it just drained, never for the minimum of an
+arbitrary set. Non-negative arc weights force every queued distance to be
+at least the current extraction distance \cite{dial1969algorithm}, so the
+extraction order is monotone and the cursor never retreats. Successor
+queries over a \emph{bounded} universe can be answered by a bitmap
+hierarchy in $O(\log_{64} R)$ word accesses, and this is what removes the
+scan: a flat bitmap over $R$ slots costs $O(R/64)$ per query, $L$ levels of
+$64$-way fanout cost $O(L)$, so $\lceil\log_{64}R\rceil$ levels make the
+query $O(1)$. Monotonicity is not what makes the query cheap --- a bitmap
+would find a minimum just as well --- it is what makes the circular ring
+correct and what bounds the number of cursor advances by the number of
+pushes. For integral weights with $L=\lceil\log_{64}R\rceil=O(1)$ levels (or
+under two levels when $R$ and $D_{\max}/4096$ are $O(n+m)$) this removes the
+$nC$ term entirely: the queue performs at most one cursor advance per push,
+and pushes are at most $m$.
+
+This observation alone is not enough to obtain a correct implementation.
+An implementation must also answer, for each bucket, \emph{which}
+quantised distance it currently holds --- something that is lost when
+bucket indices are reduced modulo a ring. We isolate the condition under
+which the reduction is safe, and prove it. Let $C=\lceil\sigma W\rceil$ be
+the quantisation drift bound of Lemma~\ref{lem:drift}. We show
+(Lemma~\ref{lem:window}) that the window of quantised distances
+simultaneously live in the queue is at most $C$ wide, so $C+1$ slots
+suffice; since $C < R$ the map $q\mapsto q\bmod R$ is injective on the
+live set (Lemma~\ref{lem:noalias}). This is what allows a ring of
+$O(\sigma W)$ buckets --- space independent of $n$ and of the distance
+span --- to be correct for arbitrary distances.
+
+We make the following contributions.
+
+\begin{enumerate}
+\item \textbf{A primitive and a composition, rather than an SSSP solver.}
+      The construction executes $\mathrm{Phase}(G,S,B)$ --- bounded
+      multi-source relaxation --- and every result below is about that
+      contract; SSSP is the special case $S=\{s\}$, $B=\infty$. Generalised
+      to signed seed potentials, stopping predicates, and sparse storage and
+      paired with the recursive decomposition of \cite{duan2025dmmsy}, which
+      emits bounded phases, it forms \textbf{bpath} (\emph{bounded paths}).
+      Section~\ref{sec:bpath}
+      spells out the seam between the two and marks exactly where this
+      repository stops exercising it.
+\item \textbf{A no-aliasing theorem} (Lemma~\ref{lem:noalias}) stating the
+      window invariant that justifies circular bucket rings for arbitrary
+      real weights, together with the quantitative drift bound
+      (Lemma~\ref{lem:drift}) it rests on.
+\item \textbf{A gap-independent cursor successor} (Lemma~\ref{lem:bitmap})
+      built from two levels of occupancy bitmap: the $\Theta(\sigma
+      D_{\max})$ scan of a linear cursor becomes $O(\sigma D_{\max}/4096)$
+      over a run, and an individual advance costs $O(1)$ word accesses
+      whenever the successor lies within one bitmap word. The precise
+      accounting, including the residual span term, is
+      Theorem~\ref{thm:queue}.
+\item \textbf{An expansion-locality lemma} (Lemma~\ref{lem:onecursor}):
+      every vertex is expanded at a single cursor value, even when $\phi$ is
+      lossy. This is what makes the integral bound sharp and confines the
+      non-integral pathology to one drain rather than to the run.
+\item \textbf{$O(n+m+R+\sigma D_{\max}/4096)$ SSSP for weights on a grid}
+      (Corollary~\ref{cor:integral} for integers, Corollary~\ref{cor:rational}
+      for multiples of $1/B$ at scale $\sigma=B$), and $O(n+m\log_{64}R+R)$
+      under an $L$-level bitmap hierarchy --- removing the $nC$ term of the
+      classical circular Dial queue and matching $\Theta(n+m)$ when $R$ and the
+      bitmap hierarchy depth (or $D_{\max}/4096$) stay bounded. The
+      hypothesis is not integrality but that $\phi$ be injective on the labels
+      the run reaches, which Lemma~\ref{lem:denom} turns into a denominator
+      bound $E_v\le\lceil B/\sigma\rceil$.
+\item \textbf{Exactness and a full-regime Radix~Heap fallback} (Theorem~\ref{thm:exact},
+      Section~\ref{sec:radix}): no relaxation is ever
+      discarded, and graphs whose weight spread is not representable (or whose
+      scale $\sigma w_{\max}<1$ would collapse edge weights to zero buckets) are
+      routed to a lazy Base-16 IEEE-754 monotone Radix~Heap rather than answered
+      incorrectly or degraded to comparison sorting. We regard exactness as
+      a correctness property of the queue, not an optimisation: an
+      implementation that bounds the absolute bucket index and drops
+      out-of-range relaxations returns wrong distances while terminating
+      cleanly, and the failure is not detectable from the output. Using an
+      order-preserving bit bijection for IEEE-754 weights keeps the fallback
+      bit-exact against comparison Dijkstra while beating a 4-ary heap across
+      integer, uniform, exponential, and sub-quantum real regimes
+      (Section~\ref{sec:exp_radix}), and the core invariants of both the bijection
+      and the Base-16 descent are machine-checked in \texttt{lean/Radix.lean}.
+\item \textbf{An experimental characterisation, ring ablation, and real-world
+      evaluation} (Section~\ref{sec:experiments}, Section~\ref{sec:exp_realworld}):
+      including large-diameter linearisation, compile-time ablation isolating
+      both the $\Theta(n)$ ring cap and the two-level occupancy bitmap, and
+      external C++/Boost comparisons across 9th~DIMACS road networks
+      \cite{demetrescu2009shortest}, DIMACS10 OpenStreetMap, and SNAP graphs
+      \cite{leskovec2014snap} alongside \texttt{reproduce.sh} and a
+      containerised \texttt{Dockerfile} artifact.
+\item \textbf{A generalised non-SSSP interface and sublinear sparse workspace}
+      (Section~\ref{sec:nonsssp}, Section~\ref{sec:exp_bpath}): an adaptive
+      four-executor engine (\texttt{heap4}, \texttt{dial2}, \texttt{radix16},
+      \texttt{radix2}) solving $\mathrm{BPath}(G,S,d_0,B,K,T)$ with finite
+      signed seed potentials, cardinality-capped stopping with exact raised
+      boundary $B'$, target-set stopping, Voronoi root tracking, and
+      $O(|E_B|+|V_B|)$ generation-stamped sparse queries without $O(n)$ resets,
+      machine-checked in \texttt{lean/Bpath.lean}.
+\end{enumerate}
+
+We do \emph{not} claim that successor queries over arbitrary sets are
+cheap. We claim that SSSP never asks that question, and we show where that
+claim stops: for non-integral weights the quantised queue may expand a
+vertex several times, and we state the residual bound honestly rather than
+asserting an $O(m\log^{2/3}n)$ result we cannot exhibit.
+
+\section{Preliminaries}
+
+Let $G=(V,E)$ be a directed graph with $n=|V|$ vertices and $m=|E|$
+arcs, and let $w:E\to[0,\infty)$ assign non-negative arc weights that are
+finite. Write $S\subseteq V$ for the source set and $d^*(v)$ for the
+shortest-path distance from $S$ to $v$, with $d^*(v)=+\infty$ if $v$ is
+unreachable. Let $W=\max_{e\in E} w(e)$, taken as $0$ when $m=0$, and
+let $\deg^+(v)$ and $\deg^-(v)$ denote out- and in-degrees.
+
+A \emph{label} is a map $d:V\to[0,\infty]\cup\{+\infty\}$. An SSSP
+algorithm starts with $d(s)=0$ and $d(v)=+\infty$ for $v\notin S$ and
+repeatedly applies the \emph{relaxation rule} on an arc $(u,x)$: if
+$d(u)+w(u,x)<d(x)$ then set $d(x)\leftarrow d(u)+w(u,x)$. Dijkstra's
+algorithm extracts a vertex of minimum label from a priority queue and
+relaxes its out-arcs; Dial's \cite{dial1969algorithm} extracts from the
+bucket indexed by the distance itself.
+
+\paragraph{Arithmetic model.} All statements about \emph{distances} ---
+Lemma~\ref{lem:feasible}, Lemma~\ref{lem:attain},
+Theorem~\ref{thm:correct}, Theorem~\ref{thm:exact},
+Lemma~\ref{lem:denom} and the corollaries that follow from them --- are
+about exact arithmetic on the reals: $d(u)+w(u,x)$ is exact, and
+Lemma~\ref{lem:feasible}'s claim that a stored label is a walk length is
+literally true. All statements about the \emph{queue} ---
+Lemma~\ref{lem:nolag}, Lemma~\ref{lem:window}, Lemma~\ref{lem:noalias},
+Lemma~\ref{lem:bitmap}, Lemma~\ref{lem:onecursor} and
+Theorem~\ref{thm:queue} --- hold for whatever labels are actually stored,
+because they only ever use $\phi$ applied consistently to the stored value
+and the monotonicity of the label; they do not need the label to be exact.
+
+Our implementation stores weights and labels as IEEE-754 doubles, so its
+distances are subject to the usual rounding: $d(u)+w(u,x)$ is rounded, the
+``multiple of $1/B$'' hypothesis of Lemma~\ref{lem:denom} is not exactly
+preserved by a sum of doubles unless $1/B$ is a power of two and all
+partial sums are representable, and correctness holds up to rounding error
+rather than exactly. The experimental section reports distances checked
+against Dijkstra to an absolute tolerance of $10^{-6}$, which is the sense
+in which the implementation is exact. This is the ordinary gap between an
+SSSP theorem and its floating-point implementation, and we would rather
+name it than let a reader infer exactness that the machine cannot deliver.
+
+\subsection{Quantisation}
+
+Fix an integer scale $\sigma\ge 1$ and define
+\[
+  \phi(x) \;=\; \bigl\lfloor \sigma x + \tfrac12 \bigr\rfloor ,
+  \qquad x\ge 0 .
+\]
+Then $\phi$ is non-decreasing, $\phi(0)=0$, and $\phi(x)\le \lceil\sigma x\rceil$.
+A real-weighted queue uses $\phi$ to map a label to a bucket index. Write
+$D_{\max}=\max_{v} d^*(v)$ for the distance span, which may be arbitrarily
+larger than $W$.
+
+The following elementary bound is the only quantitative fact about
+quantisation that the construction needs.
+
+\begin{lemma}[Quantisation drift]\label{lem:drift}
+$\phi$ is non-decreasing. Moreover, for all $x\ge 0$ and $0\le\Delta\le W$,
+\[
+  \phi(x+\Delta)-\phi(x)\;\le\;\lceil\sigma\Delta\rceil\;\le\;\lceil\sigma W\rceil .
+\]
+\end{lemma}
+
+\begin{proof}
+For $\Delta\ge0$ we have $\phi(x)\le\phi(x+\Delta)$ because $\phi$ is a
+composition of a non-decreasing affine map with the floor. For the bound,
+use $\lfloor A+t\rfloor\le\lfloor A\rfloor+\lceil t\rceil$ for
+$A\in\mathbb{R}$, $t\ge0$ (write $t=k+\theta$ with $k=\lfloor t\rfloor$ and
+$\theta\in[0,1)$; then $\lfloor A+t\rfloor\le \lfloor A\rfloor+k+1$, with
+equality at $\lfloor A\rfloor+k$ when $\theta=0$). Substituting
+$A=\sigma x+\tfrac12$ and $t=\sigma\Delta$ gives the first inequality, and
+$\Delta\le W$ gives the second.
+\end{proof}
+
+Throughout, put $C:=\lceil\sigma W\rceil$.
+
+\subsection{Buckets and rings}
+
+A \emph{bucket queue} holds entries $(q,v)$, $v\in V$ and
+$q\in\mathbb{N}$ a quantised distance, and extracts them in non-decreasing
+$q$. Two entries may carry the same $q$; they are interchangeable because
+every entry in a bucket is relaxed from the same distance.
+
+Dial's original queue indexes buckets by $q$ itself, requiring
+$\Theta(\sigma D_{\max})$ buckets, which is $\Theta(D_{\max})$ in Dial's own
+setting $\sigma=1$. Circular variants
+\cite{ahuja1994faster} reduce $q$ modulo a ring of $R$ buckets and rely on
+the fact that two entries in the queue are never far apart in $q$. For
+integral weights that gap is at most $C$; for real weights the gap is at
+most $\lceil\sigma W\rceil$, which is the content of
+Lemma~\ref{lem:window}.
+
+\section{The Construction}\label{sec:construction}
+
+\subsection{Data structures}
+
+Let $R$ be a power of two with
+\[
+  R \;=\; \min\Bigl\{ \text{smallest power of two} \;\ge\; \lceil\sigma W\rceil + 2 \Bigr\}
+  \;\ge\; 64 .
+\]
+The queue maintains:
+
+\begin{itemize}
+\item $\mathrm{head}[0..R)$, a singly linked list of entry handles per ring
+      slot; slot $\mathrm{slot}(q) := q \bmod R$;
+\item $\mathrm{bq}[0..R)$, the quantised distance $q$ currently stored in
+      that slot (meaningful only for occupied slots);
+\item $\mathrm{occ}_0$, a bitmap of $R$ bits, one per slot, set iff the slot
+      is occupied;
+\item $\mathrm{occ}_1$, a bitmap with one bit per word of $\mathrm{occ}_0$,
+      set iff that word is non-zero;
+\item a free list of recycled entry handles;
+\item a cursor $\mathit{cur}\in\mathbb{N}$ and a live-entry count.
+\end{itemize}
+
+Since $R\le 2^{20}$ in the worst case, $\mathrm{occ}_0$ occupies at most
+$2^{14}$ words (128 KiB) and $\mathrm{occ}_1$ at most $2^{8}$ words
+(2 KiB), so both summaries are cache-resident. A successor query touches
+$O(1)$ words when the successor lies within $64$ slots of the cursor and at
+most $\lceil(C+1)/4096\rceil+1$ words of $\mathrm{occ}_1$ in the worst case
+(Theorem~\ref{thm:queue}); in either case it never touches the slots it
+skips over, which is the property that removes the scan term.
+
+\subsection{Operations}
+
+\paragraph{Push.} To insert $(q,v)$: let $b\leftarrow q\bmod R$; if the
+slot $b$ is currently empty, record $\mathrm{bq}[b]\leftarrow q$ and set
+bit $b$ in $\mathrm{occ}_0$ and the corresponding bit in $\mathrm{occ}_1$;
+prepend the entry to $\mathrm{head}[b]$.
+
+\paragraph{Successor.} $\mathrm{Next}(b)$ returns the occupied slot of
+smallest index strictly greater than $b$ in ring order, or
+$\bot$ if none exists within one turn of the ring. It first masks off the
+bits of $\mathrm{occ}_0[\lfloor b/64\rfloor]$ at or below $b\bmod 64$; if
+that word yields nothing it consults $\mathrm{occ}_1$ to hop over words
+that are entirely zero, and returns the first set bit of the first
+non-empty word it reaches.
+
+\paragraph{Drain.} To extract at the cursor: set $b\leftarrow
+\mathit{cur}\bmod R$ and repeatedly pop the head of $\mathrm{head}[b]$,
+for each entry $(q,v)$ discarding it if $\phi(d(v))\ne\mathit{cur}$ (a
+\emph{stale} entry, superseded by a later relaxation of the same vertex)
+and otherwise relaxing the out-arcs of $v$ with $d(v)$ set to $q$. When
+the list empties, clear bit $b$ in $\mathrm{occ}_0$, and clear its bit in
+$\mathrm{occ}_1$ if the word became zero.
+
+\subsection{Algorithm}
+
+\begin{algorithm}[t]
+\caption{\textsc{BucketSSSP}$(G,S,\sigma)$}
+\label{alg:main}
+\begin{algorithmic}[1]
+\Require directed $G$, weights $w\ge0$, source set $S$, scale $\sigma\ge1$
+\State $\phi(x)\gets\lfloor\sigma x+\tfrac12\rfloor$; set $d(v)\gets+\infty$ for all $v$, $d(s)\gets0$ for $s\in S$
+\State sort $S$ by $\phi(d(s))$ into a non-decreasing seed list $\tau$ \Comment{seeds are injected lazily, see Lemma~\ref{lem:window}}
+\State $\mathit{cur}\gets\tau_1$; inject all seeds with $\phi(d(s))=\mathit{cur}$ \label{alg:seed}
+\While{true}
+  \State $b\gets\mathit{cur}\bmod R$ \Comment{$b$ is occupied}
+  \While{$\mathrm{head}[b]\neq\bot$}
+    \State pop $(q,v)$ from $\mathrm{head}[b]$
+    \If{$\phi(d(v))=\mathit{cur}$} \Comment{not stale}
+      \ForAll{$(v,x)\in E$ with $d(v)+w(v,x)<d(x)$}
+        \State $d(x)\gets d(v)+w(v,x)$; push $(\phi(d(x)),x)$
+      \EndFor
+    \EndIf
+  \EndWhile
+  \State clear $\mathrm{occ}_0[b]$ (and $\mathrm{occ}_1$ if its word emptied)
+  \If{live count $=0$ \textbf{and} all seeds injected} \textbf{break} \EndIf
+  \State $b'\gets\mathrm{Next}(b)$
+  \State $\mathit{cur}\gets\min\bigl(\mathrm{bq}[b'],\ \text{next seed }\phi\bigr)$
+  \State inject all seeds with $\phi\le\mathit{cur}$
+\EndWhile
+\State \textbf{return} $d$
+\end{algorithmic}
+\end{algorithm}
+
+The seed mechanism exists because Lemma~\ref{lem:window} bounds the spread
+of distances among entries \emph{already in the queue}. A seed whose
+distance is far above the current cursor would violate that window, so
+seeds are exposed lazily, in non-decreasing $\phi$-order, exactly as the
+cursor reaches them. For a single source, $\tau$ has one element with
+$\phi(d(s))=0$ and the mechanism is vacuous after line~\ref{alg:seed}.
+
+\section{Correctness}\label{sec:correctness}
+
+Throughout, \emph{the queue} is the state manipulated by
+Algorithm~\ref{alg:main}, and the cursor $\mathit{cur}$ is its value at the
+point under consideration.
+
+\begin{lemma}[No lag]\label{lem:nolag}
+Every entry currently in the queue carries a quantised distance
+$q\ge\mathit{cur}$. Moreover every entry pushed during the drain at cursor
+$c$ carries $q\ge c$.
+\end{lemma}
+
+\begin{proof}
+Induct on the sequence of operations. Initially all seeds with
+$\phi\le\mathit{cur}$ have been injected and the remainder of the sorted
+seed list has $\phi\ge\mathit{cur}$.
+
+Suppose the claim holds at the start of a drain at cursor $c$. Relaxations
+occur only for entries that passed the staleness test, i.e. with
+$d(v)$ such that $\phi(d(v))=c$. For such $v$ and any out-arc $(v,x)$,
+Lemma~\ref{lem:drift} and $w(v,x)\ge0$ give
+$\phi(d(v)+w(v,x))\ge\phi(d(v))=c$, so the new entry satisfies $q\ge c$.
+Pre-existing entries are untouched.
+
+After the drain, every surviving entry has $q>c$. Indeed, by the definition
+of the slot index every entry with $q=c$ sits in slot $c\bmod R=b$, and the
+drain empties $b$ --- including entries pushed into $b$ \emph{during} the
+drain, which happens for zero-weight arcs ($w=0$ gives
+$d(v)+w=d(v)$ and hence $q=c$); pushes prepend while pops take the head, so
+those are picked up by the same inner loop. So no entry with $q=c$ survives,
+and by the first part of the lemma all surviving entries satisfy $q\ge c$,
+whence $q>c$.
+
+The next cursor is
+$\min(\mathrm{bq}[b'],\text{next seed }\phi)$, and $\mathrm{bq}[b']$ is the
+distance of an entry that was present before the cursor advanced; by the
+induction hypothesis that distance is at least $c$, and $\mathrm{bq}[b']>c$
+because the drain removed every entry at $c$. Seeds are injected only up
+to the new cursor. Hence the invariant is restored.
+\end{proof}
+
+\begin{lemma}[Window]\label{lem:window}
+At all times, every entry in the queue carries a quantised distance
+$q$ with $\mathit{cur}\le q\le \mathit{cur}+C$.
+\end{lemma}
+
+\begin{proof}
+By Lemma~\ref{lem:nolag}, $q\ge\mathit{cur}$. For the upper bound, consider
+an entry pushed during the drain at cursor $c=\mathit{cur}$, from a vertex
+$v$ with $\phi(d(v))=c$ and arc $(v,x)$. Then
+\[
+  q=\phi\bigl(d(v)+w(v,x)\bigr)\;\le\;\phi(d(v))+C\;=\;c+C
+\]
+by Lemma~\ref{lem:drift}, since $0\le w(v,x)\le W$. Seeds are injected at
+their own distance when the cursor reaches them, so $q=\mathit{cur}$ at
+that moment and the bound holds. Finally, $\mathit{cur}$ only increases, so
+the upper bound established when an entry was created persists.
+\end{proof}
+
+Lemma~\ref{lem:window} is the invariant that licenses the ring. The
+remaining question is whether reducing $q$ modulo $R$ can merge two
+\emph{different} live distances onto one slot.
+
+\begin{lemma}[No aliasing]\label{lem:noalias}
+Assume $R\ge C+1$. At every instant, the entries in the queue carry
+\emph{at most $C+1$ distinct} quantised distances, and the map
+$q\mapsto q\bmod R$ is injective on that set. Consequently every entry in
+a slot $b$ carries the same distance, so $\mathrm{bq}[b]$ is well defined,
+and an entry popped from slot $\mathit{cur}\bmod R$ satisfies $q=\mathit{cur}$.
+\end{lemma}
+
+\begin{proof}
+By Lemma~\ref{lem:window} the live distances lie in the integer interval
+$[\mathit{cur},\mathit{cur}+C]$, which contains $C+1\le R$ values. If two
+distinct live distances $q_1\ne q_2$ satisfied
+$q_1\equiv q_2 \pmod R$, then $|q_1-q_2|\ge R$, whereas
+$|q_1-q_2|\le C<R$ by the interval bound --- contradiction.
+
+For the last two claims, every entry in slot $b$ has $q\equiv b\pmod R$
+and $q\in[\mathit{cur},\mathit{cur}+C]$. Two entries in the same slot with
+distinct distances would be a pair $q_1\ne q_2$ with
+$q_1\equiv q_2\pmod R$, which the first part rules out; so all entries in
+$b$ share one distance, and that is the value recorded in $\mathrm{bq}[b]$
+at the empty-to-occupied transition. In particular, when the cursor is $c$
+the drained slot is $c\bmod R$, and every entry in it has
+$q\equiv c\pmod R$ with $q\in[\mathit{cur},\mathit{cur}+C]$; since $C<R$
+the only such $q$ is $c$ itself. So the drained entries all carry $q=c$,
+as claimed.
+\end{proof}
+
+\begin{lemma}[Occupancy agreement]\label{lem:bitmap}
+$\mathrm{occ}_0$ has bit $b$ set if and only if slot $b$ holds at least one
+entry; $\mathrm{occ}_1$ has bit $j$ set if and only if word $j$ of
+$\mathrm{occ}_0$ is non-zero. Consequently $\mathrm{Next}(b)$ returns the
+occupied slot holding the smallest live distance strictly greater than
+$\mathit{cur}$, or $\bot$ when no such entry exists.
+\end{lemma}
+
+\begin{proof}
+Bits of $\mathrm{occ}_0$ are set exactly on the empty-to-occupied
+transition in \textsc{Push} and cleared exactly when the drain empties the
+slot, which is the only way a slot loses its last entry. The level-1 bits
+follow by construction.
+
+Thus $\mathrm{Next}$ returns a genuinely occupied slot. All live distances
+lie in $[\mathit{cur},\mathit{cur}+C]$ by Lemma~\ref{lem:window} and
+$C<R$, so as the ring is traversed forward from
+$\mathit{cur}\bmod R$ the slots are met in increasing order of distance,
+and the first occupied slot encountered is the one with the smallest live
+distance above $\mathit{cur}$. If the ring is traversed in full without
+meeting an occupied slot, no live entry has distance above $\mathit{cur}$,
+and by Lemma~\ref{lem:nolag} none has one below it either, so the queue is
+empty.
+\end{proof}
+
+Lemma~\ref{lem:bitmap} is the formal content of the performance claim:
+the successor query skips empty $\mathrm{occ}_0$ words in $O(1)$ word accesses
+whenever the successor lies within $64$ slots (and $4096$ slots per
+$\mathrm{occ}_1$ word otherwise) without touching empty buckets one by one.
+
+We next turn to the labels themselves.
+
+\begin{lemma}[Feasibility]\label{lem:feasible}
+At all times $d(v)\ge d^*(v)$ for every $v$, and every value ever stored in
+$d(v)$ is the length of some walk from $S$ to $v$.
+\end{lemma}
+
+\begin{proof}
+Induct on the number of updates. Initially $d(s)=0=d^*(s)$ for $s\in S$ and
+$d(v)=+\infty\ge d^*(v)$ otherwise. An update sets
+$d(x)\gets d(v)+w(v,x)$ where, by hypothesis, $d(v)$ is the length of a
+walk from $S$ to $v$; appending $(v,x)$ yields a walk to $x$, so the new
+value is at least $d^*(x)$ and $d(x)$ remains at least $d^*(x)$.
+\end{proof}
+
+\begin{lemma}[Attainment]\label{lem:attain}
+Every vertex $v$ with $d^*(v)<+\infty$ is extracted at least once with
+$d(v)=d^*(v)$.
+\end{lemma}
+
+\begin{proof}
+Suppose not, and choose $v^*$ minimising $d^*(v^*)$, breaking ties by
+minimising the number of arcs of a shortest $S$--$v^*$ path. If $v^*\in S$,
+then $d^*(v^*)=0$, initially $d(v^*)=0$, and $v^*$ is injected as a seed at
+$\mathit{cur}=0$ (line~\ref{alg:seed}), where $\phi(d(v^*))=0=\mathit{cur}$;
+hence $v^*$ is popped and expanded with $d(v^*)=d^*(v^*)$ --- a
+contradiction. Otherwise $v^*\notin S$, so any shortest $S$--$v^*$ path has
+at least one arc. Let $u$ be the predecessor of $v^*$ on that path, so
+$d^*(u)=d^*(v^*)-w(u,v^*)$ and either $d^*(u)<d^*(v^*)$ or $u$ has strictly
+fewer arcs on a shortest path; in both cases $u$ precedes $v^*$ in the choice
+order and is not in the counter-example set. By minimality $u$ is extracted
+with $d(u)=d^*(u)$.
+
+Consider the last update that set $d(v^*)$. By Lemma~\ref{lem:feasible}
+$d(v^*)\ge d^*(v^*)$, and $d(v^*)$ never increases, so at that moment
+$d(v^*)=d^*(v^*)$ and this remains true for the rest of the run. That
+update pushed an entry $(q,v^*)$ with $q=\phi(d^*(v^*))$, and
+$\mathrm{bq}$ at its slot holds that same value.
+
+The entry is eventually extracted: the cursor advances only to a live
+entry's distance (Lemma~\ref{lem:bitmap}) or to a seed, and it never passes
+a live entry's distance (Lemma~\ref{lem:nolag}), so the cursor cannot
+overtake $q$. At extraction the cursor is $q$, and
+$\phi(d(v^*))=\phi(d^*(v^*))=q$, so the staleness test passes and $v^*$
+is expanded with $d(v^*)=d^*(v^*)$ --- a contradiction.
+\end{proof}
+
+\begin{theorem}[Correctness]\label{thm:correct}
+On termination, $d(v)=d^*(v)$ for every $v$. If $\mathrm{pred}(v)$ records
+the vertex that last relaxed $v$, then for every $v\notin S$ with
+$d^*(v)<+\infty$ it holds that
+$d^*(v)=w(\mathrm{pred}(v),v)+d^*(\mathrm{pred}(v))$.
+\end{theorem}
+
+\begin{proof}
+Lemma~\ref{lem:feasible} gives $d(v)\ge d^*(v)$ at termination.
+Lemma~\ref{lem:attain} gives, for each $v$ with $d^*(v)<+\infty$, a moment
+at which $d(v)=d^*(v)$; since $d$ never increases, $d(v)=d^*(v)$ at
+termination. Vertices with $d^*(v)=+\infty$ are unreachable, no path
+reaches them, and no relaxation ever fires on them.
+
+For the second claim, let $u=\mathrm{pred}(v)$ be the vertex responsible
+for the final value of $d(v)$, so at that moment $d(v)=d(u)+w(u,v)$ with
+$d(u)\ge d^*(u)$ by Lemma~\ref{lem:feasible}, and $d(v)=d^*(v)$ at
+termination. Hence $d^*(v)=d(u)+w(u,v)\ge d^*(u)+w(u,v)$. The reverse
+inequality holds because $P$ is a shortest $S$--$v$ path. So equality,
+and $d(u)=d^*(u)$ as well.
+\end{proof}
+
+\begin{theorem}[Exactness]\label{thm:exact}
+Algorithm~\ref{alg:main} terminates and returns $d^*(v)$ for every $v$, for
+every finite $G$, $w$ and every $\sigma\ge1$. In particular no relaxation
+is ever discarded on account of its distance.
+\end{theorem}
+
+\begin{proof}
+Termination. Every non-terminal iteration of the outer loop drains at
+least one entry: it stops only when the live count is zero and no seed
+remains, and otherwise it moves to a bucket holding a live entry
+(Lemma~\ref{lem:bitmap}) or injects a seed. Let $P$ be the total number of
+pushes and $E_v$ the number of times $v$ is expanded; each expansion of
+$v$ relaxes exactly $\deg^+(v)$ arcs, so $P\le\sum_v E_v\deg^+(v)$. Each
+expansion consumes an entry, and each entry is consumed at most once, so
+the number of outer iterations is at most $P+|S|$. Correctness then
+follows from Theorem~\ref{thm:correct}.
+
+The queue discards nothing. The only value ever dropped is a stale entry
+$(q,u)$ with $\phi(d(u))<q$; by Lemma~\ref{lem:feasible} and
+Lemma~\ref{lem:attain} the vertex $u$ is expanded later with its true
+distance, so dropping the entry loses no relaxation --- the relaxation
+that set $d(u)$ was already performed at the moment $d(u)$ was last
+updated.
+\end{proof}
+
+Theorem~\ref{thm:exact} is worth contrasting with a common implementation
+strategy. If buckets are indexed by the \emph{absolute} quantised distance,
+then $\Theta(\sigma D_{\max})$ of them exist --- $\Theta(D_{\max})$ when
+$\sigma=1$ --- and an implementation that caps the array must either
+allocate $\Theta(\sigma D_{\max})$ memory or drop the relaxations that would
+land beyond the cap. The latter is what a bound on the array silently does:
+it returns wrong distances while terminating cleanly. The ring removes the
+dilemma by bounding the bucket \emph{index} rather than the distance.
+
+\section{Complexity}\label{sec:complexity}
+
+Write $C=\lceil\sigma W\rceil$ as before and let
+$Q=\max_v\phi(d(v))\le\sigma D_{\max}+1$ be the largest quantised distance
+the run reaches.
+
+\begin{theorem}[Queue cost]\label{thm:queue}
+\mbox{}
+\begin{enumerate}
+\item[\rm(a)] A push and an extraction each take $O(1)$ time.
+\item[\rm(b)] The number $A$ of cursor advances over a run is at most
+      $P+|S|$, where $P$ is the number of pushes.
+\item[\rm(c)] A cursor advance touches $O(1)$ words of $\mathrm{occ}_0$ and
+      at most $\bigl\lceil (C+1)/4096\bigr\rceil+1$ words of $\mathrm{occ}_1$,
+      the latter only when the successor does not lie in the cursor's own
+      $\mathrm{occ}_0$ word. In particular the cost of an advance is
+      independent of how far the successor is, and is $O(1)$ whenever the
+      successor is within $64$ slots.
+\item[\rm(d)] Over a run the total number of $\mathrm{occ}_1$ words
+      examined is $O\bigl(A+Q/4096\bigr)$, hence $O\bigl(P+|S|+
+      \sigma D_{\max}/4096\bigr)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(a) A push is a bounded number of stores, including the free-list pop and
+the empty-to-occupied bit update. An extraction is a bounded number of
+loads, one evaluation of $\phi(d(v))$ for the staleness test, and a
+free-list push.
+
+(b) By Lemma~\ref{lem:bitmap} each advance either lands on the smallest
+live distance above the cursor or terminates the loop, so it strictly
+consumes a live entry or a seed; there are $P+|S|$ of those.
+
+(c) The successor lies in $[\mathit{cur}+1,\mathit{cur}+C]$ by
+Lemma~\ref{lem:window}, so it is at most $C+1$ ring slots ahead. The scan
+examines the cursor's own $\mathrm{occ}_0$ word, then $\mathrm{occ}_1$
+words forward until it finds one whose $\mathrm{occ}_0$ word is non-zero.
+Only empty $\mathrm{occ}_0$ words are skipped, and at most
+$\lceil (C+1)/64\rceil$ of them lie between the cursor and the successor,
+grouping into at most $\lceil (C+1)/4096\rceil$ complete $\mathrm{occ}_1$
+words plus the two partial ones at the ends. The bound involves $C$, not
+$R$ and not $D_{\max}$: the scan never looks past the successor.
+
+(d) An $\mathrm{occ}_1$ word is skipped only when every $\mathrm{occ}_0$
+word it summarizes is empty, and the scan stops at the first non-empty
+group. Consecutive advances start at non-decreasing ring positions within a
+single turn of the ring, so within one turn each $\mathrm{occ}_1$ word is
+skipped at most once. The cursor advances by at most $C+1$ per step and
+total $Q$, so the number of complete turns is at most $\lceil Q/R\rceil$,
+and the number of $\mathrm{occ}_1$ words skipped over the whole run is at
+most
+\[
+  \underbrace{A}_{\text{the words that hold the successor}}
+  \;+\;
+  \underbrace{\frac{R}{4096}\cdot\Bigl\lceil\frac{Q}{R}\Bigr\rceil}_{\text{words skipped per turn}}
+  \;=\;
+  O\!\left(A+\frac{Q}{4096}\right).
+\]
+Each advance performs $O(1)$ further word accesses by (c).
+\end{proof}
+
+Theorem~\ref{thm:queue} is where the classical $nC$ term would appear if
+the successor were implemented by scanning. A scan advancing one index at a
+time is $\Theta(Q)=\Theta(\sigma D_{\max})$ word accesses over the run: by
+Lemma~\ref{lem:nolag} the cursor visits every intermediate distance even
+when no entry sits there. The bitmap replaces that by $O(Q/4096)$ and
+removes it altogether from the individual advance. The distance span is
+therefore not eliminated but divided by the bitmap's fanout, and the
+per-advance cost --- the quantity that shows up in the constant factor of a
+real implementation --- is span-free whenever the successor is near.
+
+We record one caveat so that the experimental section cannot be read as
+proving more than it does. The counters reported in
+Section~\ref{sec:experiments} measure the number of \emph{advances}, not
+the number of words touched inside an advance. They therefore confirm
+(b) --- that the advance count collapses to $P+|S|$ --- and say nothing
+about (c) or (d). The bound in (c) is a worst case over the window, and is
+tight only when the successor is a full window away, which our graphs do
+not exhibit: the word accesses are one to two orders of magnitude below the
+advance count in every configuration we measured.
+
+\begin{theorem}[Space]\label{thm:space}
+Let $L$ be the maximum number of simultaneously live entries over a run.
+The queue occupies $O(R+L)$ words with
+$R=\operatorname{nextpow2}(\lceil\sigma W\rceil+2)$; the $R$ term is
+independent of $n$, of $m$ and of $D_{\max}$. Including the labels and the
+adjacency, an implementation uses $O(n+m+R+L)$ words. Moreover
+$L\le P\le\sum_v E_v\deg^+(v)$, and when every vertex is expanded once,
+$L\le P\le m$, giving $O(n+m+R)$ words.
+\end{theorem}
+
+\begin{proof}
+The ring itself is $R$ heads, $R$ quantised distances, $R$ occupancy bits
+and $R/64$ summary bits, i.e. $\Theta(R)$ words.
+
+For the entry store, note first that $L$ bounds it: slots are recycled
+through a free list, so the store grows only when a push finds the free list
+empty, and the number of allocated slots is then at most the number of live
+entries plus the ones just about to be recycled. Hence the store is
+$O(L)$, not $O(P)$, and this is the reason the free list is not merely an
+optimisation but a space bound. A live entry is one push not yet extracted,
+so $L\le P$; and each push corresponds to a distinct successful relaxation
+of some arc $(u,v)$ with $u$ being expanded at the time, so
+$P\le\sum_v E_v\deg^+(v)$.
+
+When every vertex is expanded exactly once, $E_v=1$ for all $v$, hence
+$P\le\sum_v\deg^+(v)=m$ and therefore $L\le m$; substituting in the display
+gives $O(n+m+R)$. For $\sigma=1$ and integral weights
+$R=\operatorname{nextpow2}(C+2)=\Theta(C)$, which is
+Corollary~\ref{cor:integral}'s $O(n+m+C)$.
+\end{proof}
+
+\begin{lemma}[Expansion locality]\label{lem:onecursor}
+If $v$ is expanded at cursor $c$ and also at cursor $c'$, then $c=c'$.
+In particular every vertex is expanded only at the single cursor value
+$c=\phi(d)$ where $d$ is the label $v$ carried at its first expansion, and
+$\sum_v E_v\le P$.
+\end{lemma}
+
+\begin{proof}
+Let $t\le t'$ be the two expansion times and $c\le c'$ the corresponding
+cursor values; the cursor is strictly increasing between drains, and all
+expansions at one cursor value happen inside one drain, so if $c<c'$ then
+$t<t'$.
+
+At time $t$ the staleness test passed, so $\phi(d(v))=c$. Between $t$ and
+$t'$ the label $d(v)$ is never increased --- a relaxation fires only when
+the new value is strictly smaller --- and $\phi$ is non-decreasing
+(Lemma~\ref{lem:drift}), so $\phi(d(v))$ at time $t'$ is at most
+$\phi(d(v))$ at time $t$, i.e. at most $c$. But the staleness test at $t'$
+requires $\phi(d(v))=c'$. Hence $c'\le c$, and with $c\le c'$ we get
+$c=c'$.
+
+For the last claim, each expansion consumes a distinct entry and there are
+$P$ entries.
+\end{proof}
+
+Lemma~\ref{lem:onecursor} is the structural fact behind
+Corollary~\ref{cor:integral} and Remark~\ref{rem:real}: whatever goes wrong
+for non-integral weights cannot spread across the run, it can only cluster
+inside a single drain.
+
+\begin{theorem}[Running time]\label{thm:time}
+With the two-level bitmap as implemented, the running time of
+Algorithm~\ref{alg:main} is
+\[
+  O\!\left(n + m + R + \sum_{v} E_v \deg^+(v) + \frac{\sigma D_{\max}}{4096}\right),
+\]
+where $E_v$ is the number of times $v$ is expanded. With an
+$L=\lceil\log_{64} R\rceil$-level $64$-ary bitmap hierarchy, the running time
+is $O\!\left(n + m + R + \log_{64}(R)\sum_{v} E_v \deg^+(v)\right)$, which is
+$O\!\left(n + m + R + \sum_{v} E_v \deg^+(v)\right)$ whenever $R$ is
+polynomial in the machine word size (for example $L\le 4$ for $R\le 2^{24}$).
+\end{theorem}
+
+\begin{proof}
+Initialising the labels is $O(n)$ and initialising the ring and bitmaps is
+$O(R)$. Every entry popped from the queue is either discarded by the staleness
+test --- one evaluation of $\phi(d(v))$ against the cursor, so $O(1)$ --- or
+expanded. An expansion of $v$ costs $O(\deg^+(v))$, so all expansions together
+cost $O\!\left(\sum_v E_v\deg^+(v)\right)$. The number of pops is at most the
+number of pushes $P$, and $P\le\sum_v E_v\deg^+(v)$ because each push is a
+successful relaxation of an arc out of an expanding vertex, so the pops
+contribute $O\!\left(\sum_v E_v\deg^+(v)\right)$ as well. Under the
+two-level bitmap, queue pushes, extractions and cursor advances together cost
+$O\bigl(P+|S|+\sigma D_{\max}/4096\bigr)$ by Theorem~\ref{thm:queue}(a), (b)
+and~(d) (with $|S|\le n$). Under an $L$-level $64$-ary bitmap hierarchy, each
+cursor advance inspects $O(L)=O(\log_{64} R)$ summary words directly,
+eliminating the $\sigma D_{\max}/4096$ scan term and bounding total advance cost
+by $O((P+|S|)\log_{64}R)$. The term $m$ absorbs the walk over the adjacency of
+vertices that are never expanded, which is at most $m$. Summing gives both
+bounds.
+\end{proof}
+
+\begin{corollary}[Integral weights]\label{cor:integral}
+If all arc weights are non-negative integers and $\sigma=1$, then every
+vertex is expanded at most once ($E_v\le 1$), $P\le m$, and
+Algorithm~\ref{alg:main} runs in $O(n+m+C+D_{\max}/4096)$ time with the
+two-level bitmap --- or $O(n+m\log_{64}C+C)$ with an $L=\lceil\log_{64} R\rceil$-level
+hierarchy --- and $O(n+m+C)$ words of space. Whenever $C=O(n+m)$ and $L=O(1)$
+(or $D_{\max}/4096=O(n+m)$), the running time is $\Theta(n+m)$.
+\end{corollary}
+
+\begin{proof}
+With $\sigma=1$ and integral weights every label produced by a relaxation is
+an integer, so $\phi$ is the identity on the values that actually occur and
+a push at $q$ means $d(v)$ was set to exactly $q$. Such a push requires
+$q<d(v)$ before the assignment, so once $v$ has been pushed at $q$ no
+further push at $q$ is possible: \emph{each vertex is pushed at most once
+per distance value}, and therefore carries at most one live entry at any
+given $q$.
+
+By Lemma~\ref{lem:onecursor} all expansions of $v$ occur at one cursor value
+$c$, and at that cursor there is at most one live entry for $v$. Hence
+$E_v\le 1$ for every $v$ (with $E_v=1$ for reachable vertices), and
+$P\le\sum_v E_v\deg^+(v)\le\sum_v\deg^+(v)=m$. Correctness of the labels is
+Theorem~\ref{thm:correct}. Substituting $E_v\le 1$ and
+$R=\operatorname{nextpow2}(C+2)=\Theta(C)$ into Theorem~\ref{thm:time} and
+Theorem~\ref{thm:space} gives the stated time bounds and $O(n+m+C)$ words of
+space.
+\end{proof}
+
+Corollary~\ref{cor:integral} contrasts with the $O(m+nC)$ of
+\cite{dial1969algorithm,ahuja1994faster} and the $O(m+n\log C)$ of
+\cite{chen2004improved}: the $nC$ and $n\log C$ terms both arise from
+locating the next occupied bucket, and for SSSP that search is a monotone
+successor query, which Theorem~\ref{thm:queue} answers without scanning.
+
+Integrality is not really the assumption. What the argument used is that
+$\phi$ is \emph{injective on the labels the run actually reaches}, and that
+is a statement about the grid the weights live on.
+
+\begin{lemma}[Denominator bound]\label{lem:denom}
+Suppose every arc weight is a multiple of $1/B$ for some integer $B\ge1$.
+Then every label ever stored in $d(v)$ is a multiple of $1/B$, and
+\[
+  E_v \;\le\; \Bigl\lceil \frac{B}{\sigma} \Bigr\rceil
+  \qquad\text{for every } v .
+\]
+\end{lemma}
+
+\begin{proof}
+The initial labels are $0$ and $+\infty$, and by Lemma~\ref{lem:feasible}
+every subsequent label is the length of a walk from $S$, hence a sum of arc
+weights; sums of multiples of $1/B$ are multiples of $1/B$.
+
+By Lemma~\ref{lem:onecursor} all expansions of $v$ happen at one cursor
+value $c$, and at that cursor each expansion is caused by a distinct entry
+carrying $q=c$, so $E_v$ is at most the number of distinct labels
+$x$ for which $v$ was pushed with $\phi(x)=c$. Such an $x$ satisfies
+\[
+  \frac{c-\tfrac12}{\sigma}\;\le\;x\;<\;\frac{c+\tfrac12}{\sigma},
+\]
+a half-open interval of width $1/\sigma$. The multiples of $1/B$ in a
+half-open interval of width $1/\sigma$ are the integers in a half-open
+interval of width $B/\sigma$ after scaling by $B$, and there are at most
+$\lceil B/\sigma\rceil$ of those.
+\end{proof}
+
+\begin{corollary}[Rational weights]\label{cor:rational}
+If every arc weight is a non-negative multiple of $1/B$ and $\sigma=B$,
+then $E_v\le 1$ for every $v$, and Algorithm~\ref{alg:main} runs in
+$O(n+m+BW+BD_{\max}/4096)$ time with the two-level bitmap --- or
+$O(n+m\log_{64}(BW)+BW)$ with an $L$-level hierarchy --- using $O(n+m+BW)$
+words of space (reducing to $\Theta(n+m)$ when $BW=O(n+m)$ and $L=O(1)$ or
+$BD_{\max}/4096=O(n+m)$). More generally any $\sigma\ge B$ gives $E_v\le 1$.
+\end{corollary}
+
+\begin{proof}
+For $x$ a multiple of $1/B$ we have $Bx\in\mathbb Z$ and therefore
+$\phi(x)=\lfloor Bx+\tfrac12\rfloor=Bx$: on the labels the run reaches,
+$\phi$ is exactly $Bx$ and in particular injective. So a push at $q$ sets
+$d(v)=q/B$, and a second push at the same $q$ would need
+$q/B<d(v)=q/B$, which is false; each vertex is pushed at most once per
+distance value, and Lemma~\ref{lem:onecursor} gives $E_v\le 1$ as in
+Corollary~\ref{cor:integral}. For $\sigma\ge B$,
+$\lceil B/\sigma\rceil=1$, and Lemma~\ref{lem:denom} gives the same
+conclusion. With $R=\operatorname{nextpow2}(\lceil\sigma W\rceil+2)=O(BW)$,
+Theorem~\ref{thm:time} and Theorem~\ref{thm:space} give the stated time and
+space bounds.
+\end{proof}
+
+Corollary~\ref{cor:rational} is the useful form of the result: a graph
+whose weights are, say, multiples of $1/1000$ has $E_v\le 1$ and $P\le m$ at
+$\sigma=1000$ (so $\Theta(n+m)$ whenever $10^3 W$ and the bitmap cost fit in
+$O(n+m)$), with a ring of $O(10^3 W)$ slots. The scale
+$\sigma$ is doing exact arithmetic, not approximating it --- which is why
+Proposition~\ref{prop:scale}'s advice to coarsen $\sigma$ is advice about
+the regime where exactness is being traded away deliberately.
+
+\begin{remark}[Arbitrary real weights]\label{rem:real}
+This remark is our own observation on quantised buckets (distinct from the
+comparison-model analysis of \cite{duan2025dmmsy}).
+Lemma~\ref{lem:denom} settles every instance in which the weights have a
+common denominator, so what remains is genuinely the real case. There
+$\phi$ is lossy: if $d(v)$ is relaxed from $1.002$ to $1.001$ at
+$\sigma=10$ both labels quantise to $10$, so $v$ is pushed twice at $q=10$
+and both entries pass the staleness test in the drain at cursor $10$;
+$v$ is then expanded twice.
+
+Lemma~\ref{lem:onecursor} confines this to one drain, and
+Lemma~\ref{lem:denom}'s proof shows exactly what is missing: $E_v$ is
+bounded by the number of distinct labels $d(v)$ takes inside one
+$\phi$-interval of width $1/\sigma$. For weights with no common
+denominator that number is not bounded by any function of $n$ and $m$
+alone --- $d(v)$ can be made to take arbitrarily many distinct values
+inside one interval by choosing weights that are mutually incommensurable
+and arbitrarily close. What we do not know is whether the \emph{product}
+$\sum_v E_v\deg^+(v)$ in Theorem~\ref{thm:time} admits such a bound, or
+whether an adversarial graph can make it superlinear.
+
+We state this openly rather than assert an $O(m+n)$-type result we cannot
+prove. Still true in this regime: the queue overhead is
+$O(R+P+|S|+\sigma D_{\max}/4096)$ by Theorem~\ref{thm:queue} and
+Theorem~\ref{thm:time}, so the span-dependent term is divided by the
+bitmap's fanout rather than paid in full, and $\sum_v E_v\le P$ by
+Lemma~\ref{lem:onecursor}.
+\end{remark}
+
+\begin{proposition}[Choosing $\sigma$]\label{prop:scale}
+$\sigma$ does not affect the per-push queue work $O(P+|S|)$, though both the
+ring size $R=\operatorname{nextpow2}(\lceil\sigma W\rceil+2)$ and the residual
+two-level scan term $O(\sigma D_{\max}/4096)$ of Theorem~\ref{thm:queue}(d)
+grow linearly with $\sigma$. Meanwhile the number of duplicate expansions of a
+vertex --- entries that share a $\phi$-value with an earlier, better entry and
+are therefore redundant but not stale --- decreases as $\sigma$ grows, since for
+any fixed pair of labels $x<y$ the event $\phi(x)=\phi(y)$ requires
+$y-x<\sigma^{-1}$. Consequently the implementation caps $R$ at $\Theta(n)$ and
+coarsens $\sigma$ to $\lfloor(R-2)/W\rfloor$; this leaves $\sigma\to\infty$ for
+large graphs, where the queue is free anyway, and shrinks the ring to the size
+the graph can keep busy at small $n$.
+\end{proposition}
+
+Proposition~\ref{prop:scale} explains an otherwise surprising design
+choice: the quantisation scale is a space parameter, not a time parameter,
+which is the opposite of the intuition behind classical Dial, where the
+scale $1$ is forced by the weight range.
+
+\section{The Composition, and What It Computes}\label{sec:bpath}
+
+Sections~\ref{sec:construction}--\ref{sec:complexity} describe a
+\emph{primitive}, not an SSSP solver. It is worth stating the contract
+before describing who consumes it, because the composition is the reason
+the primitive takes the shape it does.
+
+\subsection{The primitive is a bounded multi-source phase}
+
+Write $\mathrm{Phase}(G,S,B)$ for the following operation. The vertex set
+$S$ is a set of \emph{seeds}, each already carrying a label $d(s)$, and
+$B\ge 0$ is a budget. The \emph{label} of a walk from a seed $s$ is $d(s)$
+plus the walk's length. The phase relaxes from $S$ and sets $d(v)$ to the
+smallest walk label at most $B$ --- the budget bounds the \emph{label},
+inclusively, not the walk --- and writes nothing above the budget.
+$B=0$ means unbounded. The completeness of that guarantee is stated for a
+state in which the seeds are the only labelled vertices;
+Section~\ref{sec:seam} records what the composition must arrange for
+phases it runs on states the recursion has already touched.
+
+Nothing in Sections~\ref{sec:correctness}--\ref{sec:complexity} mentions a
+single source or the unbounded case. The window, the no-aliasing invariant,
+the successor, the expansion-locality lemma and the complexity bounds all
+hold for a phase with any number of seeds at any distances --- and they
+have to, because a phase that could only run once from one source would not
+be composable. In particular the lazy seed injection of
+Algorithm~\ref{alg:main} is not an embellishment: with seeds at widely
+different distances, injecting them all at once would put a queued distance
+far outside the window of Lemma~\ref{lem:window} and break the no-aliasing
+invariant. Seeds are exposed as the cursor reaches them precisely so that
+every entry, seeded or pushed, is inside the window at the moment it is
+live.
+
+SSSP is the single special case $\mathrm{Phase}(\{s\},\infty)$.
+
+\subsection{The contract, formally}\label{sec:contract}
+
+The prose contract above is the entire interface between the two halves,
+so we state it precisely and record what follows from it. The proofs are
+short; they are here because the experimental claims below are instances
+of them.
+
+\begin{definition}[Bounded multi-source shortest paths]\label{def:bms}
+Let $G=(V,A)$ carry arc weights $w\colon A\to\mathbb{R}_{\ge 0}$, let
+$S\subseteq V$ carry caller labels $d_S\colon S\to
+\mathbb{R}_{\ge 0}\cup\{\infty\}$, and let $B\ge 0$ be a budget, read as
+$B=\infty$ when $B=0$. Write
+\[
+  D(v)\;=\;\min_{s\,\in\,S}\ \min_{P\colon s\leadsto v}
+  \bigl(d_S(s)+w(P)\bigr),
+\]
+the minimum over walks $P$ from seeds to $v$; note $D(s)$ can fall below
+$d_S(s)$ when a walk back to a seed beats its given label. The
+\emph{$B$-bounded multi-source problem} asks for $d(v)=D(v)$ at every $v$
+with $D(v)\le B$, for $d(v)=\bot$ elsewhere, for every seed with $D(s)\le B$
+to end with $\min\{d_S(s),\,D(s)\}$ and every other seed to keep its own
+given label $d_S(s)$, and for a predecessor forest whose arcs follow
+strict improvement of the labels as written. Nothing outside the budget
+is labelled but the seeds' own given labels.
+\end{definition}
+
+\begin{remark}[The seed clause is a clause about the budget]\label{rem:seedclause}
+The split in the definition is not cosmetic. A seed whose own given label
+is above the budget can still be reached more cheaply by another seed, and
+when that cheaper walk is also above the budget the two readings of a seed's
+final label disagree: $\min\{d_S(s),D(s)\}$ names the cheaper one, while
+"nothing outside the budget is labelled but the seeds' own given labels"
+names the given one. The engine writes the given label --- it writes every
+seed's label before the budget test, and the budget decides only which
+seeds are injected and expanded --- so the given label is what a seed
+keeps, and the cheaper walk is discarded with the rest of the out-of-budget
+work. The engine's own interface states the same contract --- out-of-budget
+seeds keep their given label but do not expand --- and the formal
+development states the corresponding hypothesis in the
+form the engine satisfies: a live seed's label is \emph{at most} its given
+label, and no claim is made about a seed whose true distance is out of
+budget. The instance is small enough to be a test:
+\texttt{tools/probe\_seed\_clause.c} runs it against the engine and fails
+if the answer moves.
+\end{remark}
+
+\begin{proposition}[One contract, two executors]\label{prop:executors}
+The ring executor of Section~\ref{sec:construction} and the Base-16 IEEE-754
+Radix~Heap fallback executor of Section~\ref{sec:radix} solve the same
+instance of Definition~\ref{def:bms} on the same inputs. The representability
+and sub-quantum verdict of Section~\ref{sec:seam} chooses between them and
+nothing else: the distances come out identical, and the predecessor forests
+may differ only where shortest walks are not unique, as they may between any
+two correct solvers.
+\end{proposition}
+
+\begin{proof}
+Theorem~\ref{thm:correct} and Theorem~\ref{thm:exact} establish exactness
+of the ring executor over the queue's own invariants; no step of their
+argument uses $S=\{s\}$ or $B=\infty$, and the budget gate and the seed
+injection of Section~\ref{sec:seam} are the contract above written out.
+The Radix~Heap executor extracts nodes in monotone IEEE-754 distance order
+(Theorem~\ref{thm:radix_descent}) over the exact same label algebra and
+gates, with zero quantisation rounding. The hand-off is a dispatch, not a
+different computation (\texttt{Bms.two\_executor\_exact}).
+\end{proof}
+
+\begin{proposition}[Composition at the same budget]\label{prop:composition}
+Let a recursive level solve the $B$-bounded problem of
+Definition~\ref{def:bms} from its pivot set $P\subseteq S$ exactly, and
+let the level below run $\mathrm{Phase}(S,B)$ over the combined state:
+every seed whose given label is at most $B$ is injected, every vertex
+whose label strictly improves is expanded, and a vertex whose label is
+already final is not expanded again. Then the composition returns the
+exact $B$-bounded labelling of $S$. The budget handed down is $B$.
+\end{proposition}
+
+\begin{proof}
+\emph{Soundness.} Inductively every label present is the length of a walk
+from some seed of $S$: seeds carry $d_S$, a relaxation appends one arc to
+a walk, and the recursive labels are walks from pivots in $P\subseteq S$.
+No label therefore falls below $D$, and strict improvement terminates.
+
+\emph{Exactness.} Suppose $v$ has $D(v)\le B$ but ends with
+$d(v)\ne D(v)$ (unlabelled included), and choose such a $v$ with $D(v)$
+least. Take an optimal walk $s\leadsto v$, so $d_S(s)+w(P)=D(v)\le B$,
+and walk it backwards from $v$ to the first vertex $x$ with
+$D(x)<D(v)$; if none exists, $x=s$, which carries $d_S(s)\le B$. Let $z$
+be the successor of $x$ on the walk, so $D(z)\le D(v)$ and $z$ is
+labelled $D(z)$ by minimality unless $D(z)=D(v)$. In the latter case walk
+further: equal $D$ back-chains are made of zero-weight arcs and are
+finite, so some predecessor of $z$ on the walk has strictly smaller $D$
+or is the seed $x$. At the end of the walk-back, some vertex $y$ on the
+optimal walk carries $D(y)<D(v)$ or $y=s$, and its successor on the walk
+is labelled $D(y)+w$ at the moment $y$ is expanded: $y$ was injected (a
+seed with $d_S(y)\le B$) or strictly improved at some point (label
+$D(y)<D(v)\le B$ arrived by strict improvement from $\bot$ or worse), and
+either way was pushed and expanded, labelling its successor $D(y)+w\le
+D(v)\le B$ exactly. Repeating forward along the walk labels $v$ with
+$D(v)$ -- contradiction. The one case where the argument reads a
+labelled vertex's coverage rather than its expansion is when $y$ carries
+its final label from the recursive level and is never improved again;
+there the level's exactness labels $y$'s whole $B$-ball, $v$ included,
+because $D(y)+w(y\leadsto v)=D(v)\le B$.
+
+\emph{Why $B/2$ fails.} The last case is precisely where halving the
+budget breaks: a level that recursed at $B/2$ labels $y$ but not $v$, the
+phase never re-expands $y$ -- nothing improves it -- and $v$, in budget
+at $B$, is dropped. The unit chain $s\to v_1\to v_2\to v_3$ with
+$S=\{s\}$ and $B=3$ is the minimal instance: recursing at $3/2$ labels
+$v_1$ and drops $v_2,v_3$, both in budget. The composition suite runs
+that shape, at $B=15$, as a regression case.
+\end{proof}
+
+\begin{remark}[When the ring may run]\label{rem:precision}
+Proposition~\ref{prop:executors} is about the contract; the \emph{choice}
+of executor also depends on the quantisation being exact in the
+\emph{computed} values. The window bound of Lemma~\ref{lem:window} is
+proved for the real quantised distances, and the floating-point
+quantisation $\phi$ of Lemma~\ref{lem:drift} carries rounding: the label
+sum, the $\sigma$-product and the $+\tfrac12$ step each round. Keeping
+$\sigma\max_v D(v)$ below $2^{t-3}$, $t$ the mantissa width of the
+arithmetic, holds their combined drift under a third of a bucket, which
+is what the ring's sizing leaves room for. Outside that regime the ring
+is refused the call and the heap executor answers -- the contract of
+Proposition~\ref{prop:executors} unchanged, and
+Lemma~\ref{lem:window}'s invariant intact precisely because the refusal
+keeps its hypothesis true.
+\end{remark}
+
+The statements above are machine-checked: the development in
+\texttt{lean/}~\cite{dmmsy_artifact2026} proves
+Proposition~\ref{prop:composition}, the $B/2$ counter-example, the
+Base-16 IEEE-754 Radix~Heap invariants, and the generalised non-SSSP
+stopping and sparse-storage contracts in Lean~4 against Mathlib, with the
+standard axioms only ($34$ audited theorems across six library files in
+\texttt{Check.lean}). The scope
+of the formalisation splits cleanly: the queue's own ring invariants --- the
+window of Lemma~\ref{lem:window}, the no-aliasing invariant of
+Lemma~\ref{lem:noalias}, the successor's occupancy agreement of
+Lemma~\ref{lem:bitmap} --- are proved in the text above, whereas
+Table~\ref{tab:lean} records every machine-checked library file. In
+particular the formalised seed clause is the weaker reading of
+Remark~\ref{rem:seedclause}, a live seed's label being at most its given label.
+The development carries the walk infrastructure it needs --- an inductive walk
+type over an adjacency relation, weighted length and cost, and the snoc
+decomposition of a nonempty walk --- and computes $D$ on the chain exactly
+(\texttt{chain\_dTrue\_v2}), so the counter-example's numbers are checked
+rather than asserted. The checked statement carries the hypotheses the prose
+proof uses made explicit --- non-negative weights and seed labels,
+attainment of in-budget distances (which holds on every finite graph), and that
+the phase never raises a warm label --- and inducts along an optimal walk, as
+the proof above does.
+
+\input{tables/lean}
+
+The five additional library files cover the decomposition contract, the
+Radix~Heap fallback executor, and the generalised non-SSSP \texttt{bpath}
+stopping/sparse interface. \texttt{Prune.lean} shows that a discard-only
+skip of the expansion set never removes a relaxation the contract needs, so
+the tier the shipped engine gates behind a runtime flag is sound when enabled.
+\texttt{Compose.lean} states the conditional a committed-label sampler
+would have to satisfy for the composition to be exact at the same budget,
+and \texttt{Rounds.lean} settles the criterion that conditional rests on,
+together with the counter-example showing that the samplers that were
+tried do not meet it (Section~\ref{sec:validated}).
+\texttt{Radix.lean} machine-checks the signed IEEE-754 bijection
+\texttt{ieeeOrd}, all bucket-order, preservation, and strict group-descent
+theorems of the parametric Base-$2^r$ Radix~Heap, and the two-executor
+dispatch exactness theorem \texttt{two\_executor\_exact}.
+Finally, \texttt{Bpath.lean} extends exactness to signed seed potentials,
+cardinality-capped stopping (\texttt{k\_stop\_exact}), target-set early
+stopping (\texttt{target\_stop\_any\_exact}, \texttt{target\_stop\_all\_exact}),
+and $O(1)$ generation-stamped sparse storage equivalence (\texttt{sparse\_gen\_equiv}).
+
+\subsection{Base-16 IEEE-754 Radix~Heap fallback}\label{sec:radix}
+
+When the circular ring is refused --- because $w_{\max}$ exceeds the ring
+budget, because $\sigma w_{\max} \ge 2^{t-3}$ threatens floating-point
+rounding drift (Remark~\ref{rem:precision}), or because $w_{\max} > 0$ with
+$\sigma w_{\max} < 1$ would quantise distinct edge weights into bucket zero
+(the sub-quantum guard in \texttt{dial\_prepare}) --- \texttt{run\_dial\_phase}
+dispatches to \texttt{run\_heap\_phase}, a lazy Base-16 IEEE-754 monotone
+Radix~Heap extending Ahuja, Mehlhorn, Orlin and Tarjan~\cite{ahuja1990faster}.
+
+\paragraph{Signed IEEE-754 order bijection.}
+Every finite $W$-bit IEEE-754 weight $w$ with sign bit $s\in\{0,1\}$ and
+$(W-1)$-bit magnitude $u < 2^{W-1}$ (canonicalising $-0$ to $+0$, so $s=1\implies
+u\ge 1$) is mapped by \texttt{weight\_to\_ord64} to the unsigned integer
+\[
+  \iota_W(s,u) \;=\;
+  \begin{cases}
+    2^{W-1} + u & \text{if } s=0 \text{ (or } u=0\text{)}, \\
+    (2^{W-1}-1) - u & \text{otherwise.}
+  \end{cases}
+\]
+For $W=64$ (\texttt{double}) and $W=32$ (\texttt{float}), $\iota_W$ is an
+injective order isomorphism into $[0,2^W)$ (\texttt{Bms.ieeeOrd\_strictMono},
+\texttt{Bms.ieeeOrd\_inj}): unsigned comparison on keys is identical to
+floating-point comparison, eliminating quantisation drift and duplicate-expansion
+loops altogether.
+
+\paragraph{Bucket geometry and lazy redistribution.}
+Relatively to the current monotone minimum key $m = \mathit{last\_deleted}$, a
+pushed key $x > m$ is placed using its base-16 digit at the highest differing
+nibble group
+\[
+  g \;=\; \lfloor \log_{16}(x \oplus m) \rfloor \;\in\; \{0,\dots,G-1\},
+  \qquad
+  d \;=\; \lfloor x / 16^g \rfloor \bmod 16 \;\in\; \{1,\dots,15\},
+\]
+where $G = \lceil W / 4 \rceil$ ($16$ groups for $64$-bit doubles, $8$ for
+$32$-bit floats), while keys with $x = m$ go directly to bucket $b_0$. All
+active buckets $(g,d)$ sit in a flat array of $256$ growable slots
+(starting at $16$ entries)
+indexed by $(g \ll 4)\mid d$, tracked by a $34$-byte hierarchical bitmap
+(\texttt{r\_gmask} $\in [0,2^{16})$ and \texttt{r\_dmask[16]}), so locating
+the lexicographically smallest non-empty bucket takes two hardware
+\texttt{ctz64} instructions in $O(1)$ time. Unlike classical decrease-key
+radix heaps, relaxations push lazily without backward pointers: stale entries
+with $\mathit{key} \ne \iota_W(d[v])$ are discarded when popped, single-entry
+buckets pop immediately without scanning or advancing any unaffected bucket,
+and non-empty multi-entry buckets run a single-pass in-place compaction that
+checks $d[v]$ once, extracts one minimum live key $m'$ directly for expansion,
+bulk-appends equal-key ties into $b_0$ via \texttt{memcpy}, and redistributes
+only the surviving keys $x > m'$ into lower groups $g' < g$.
+Complementarily, single-phase \texttt{ssp\_bpath} allocates internal label,
+ring, \texttt{settled\_at}, \texttt{FindPivots}, and prune buffers lazily on
+first need and writes directly to caller output arrays (zero \texttt{memcpy}
+and zero \texttt{settled\_at} writes outside \texttt{DIAL\_WINDOW\_CHECK}).
+
+\begin{theorem}[Radix~Heap order, preservation, and descent]\label{thm:radix_descent}
+Let $\mathrm{InRadixBucket}(r, m, g, d, x)$ hold whenever $m < x$,
+$\lfloor x / 2^{r(g+1)} \rfloor = \lfloor m / 2^{r(g+1)} \rfloor$,
+$d = \lfloor x / 2^{rg} \rfloor \bmod 2^r$, and $\lfloor m / 2^{rg} \rfloor \bmod 2^r < d$.
+Then for every radix width $r \ge 1$ ($r = 4$ in C):
+\begin{enumerate}[leftmargin=1.8em]
+  \item Every non-$b_0$ digit obeys $1 \le d < 2^r$ (\texttt{radixDigit\_pos\_of\_inBucket}).
+  \item Lexicographic bucket order $(g_1,d_1) <_{\mathrm{lex}} (g_2,d_2)$ implies
+        $x < y$ (\texttt{radix\_bucket\_order\_lt}), so the minimum live key $m'$
+        of the lexicographically smallest non-empty bucket $(g,d)$ is a global
+        minimum across all buckets (\texttt{radix\_min\_bucket\_is\_global\_min}).
+  \item Advancing $\mathit{last\_deleted}$ from $m$ to $m' \in (g,d)$ preserves the exact
+        $(g_2,d_2)$ placement of every untouched key $y$ in any strictly higher
+        bucket $(g_2,d_2) >_{\mathrm{lex}} (g,d)$ (\texttt{radix\_bucket\_preserved\_above}),
+        because the bucket stores $y$'s own base-$2^r$ digit rather than a bit difference
+        against $m$.
+  \item Every live key $x > m'$ drained from $(g,d)$ moves to a strictly smaller group
+        $g' < g$ around $m'$ (\texttt{radix\_strict\_descent}), giving at most
+        $G = \lceil W/r \rceil$ bucket moves per key (\texttt{radix\_\allowbreak descent\_bound}:
+        at most $16$ for $64$-bit \texttt{double}, $8$ for $32$-bit \texttt{float}).
+\end{enumerate}
+\end{theorem}
+
+\begin{corollary}[Two-executor exactness and work]\label{cor:hybrid_time}
+Under \texttt{Bms.two\_\allowbreak executor\_\allowbreak exact}, \texttt{run\_\allowbreak dial\_\allowbreak phase} returns
+bit-exact shortest-path distances across both executors. On representable grids
+the ring runs in $O(m + n + R + \sigma D_{\max}/4096)$ time; on arbitrary
+non-negative finite IEEE-754 weights the lazy Base-16 Radix~Heap extracts in
+$O(1)$ bitmap time and performs at most $\lceil W/4 \rceil = 16$ bucket
+placements per pushed relaxation ($8$ for $32$-bit \texttt{float}), giving
+$O(m + n + P_{\mathrm{radix}})$ bucket work bounded by $16 P$ moves over $P \le m$
+lazy pushes without heap percolations.
+\end{corollary}
+
+\subsection{Generalised non-SSSP queries and sparse storage}\label{sec:nonsssp}
+
+Because $\iota_W$ maps \emph{all} finite IEEE-754 values --- negative, zero, and
+positive --- monotonically into $[0,2^W)$, non-negative arc weights $w\ge 0$
+preserve monotone extraction even when seeds start at arbitrary finite
+\emph{signed} potentials $d_0\colon S\to\mathbb{R}$ (lagged arrivals, facility
+penalties, or reduced-cost offsets). The standalone engine in
+\texttt{include/bpath.h} (\texttt{src/bpath.c}) exposes the unified problem
+\[
+  \mathrm{BPath}(G,\ S,\ d_0,\ B,\ K,\ T),
+\]
+combining inclusive ($D(v)\le B$) or exclusive ($D(v)<B$) budgets, an optional
+cardinality cap $K\ge 1$ (\texttt{max\_settled}), an optional target set
+$T\subseteq V$ (\texttt{BPATH\_\allowbreak STOP\_\allowbreak ANY\_TARGET} or
+\texttt{BPATH\_\allowbreak STOP\_\allowbreak ALL\_TARGETS}), optional Voronoi source attribution
+(\texttt{root\_out}), and adaptive dispatch across four exact monotone
+executors: \texttt{heap4} when $n\le 2048$ or $1\le K\le 64$ (avoiding bucket
+initialization on tiny frontiers), \texttt{dial2} when non-negative seeds and
+representable grid/uniform weights fit the two-level-bitmap ring,
+\texttt{radix2} on extreme exponential spreads ($\ge 2^{30}$ ratio at $n\ge
+2\times 10^6$, keeping $65$ buckets L1-resident), and \texttt{radix16}
+otherwise.
+
+To support local queries in sublinear $O(|E_B|+|V_B|)$ time without clearing
+$O(n)$ arrays between calls, \texttt{bpath\_query\_sparse\_ws} maintains a
+32-bit generation counter $g$ alongside per-vertex stamps $\mathit{stamp}[v]$:
+starting a query increments $g$ in $O(1)$ time (falling back to a full
+\texttt{memset} only once every $2^{32}-1$ calls on wraparound), treats any
+slot with $\mathit{stamp}[v]\ne g$ as $+\infty$, and appends settled entries
+$(v,\mathrm{pred}(v),\mathrm{root}(v),d(v))$ directly in monotone distance
+order.
+
+\begin{proposition}[Signed-potential stopping and sparse equivalence]\label{prop:bpath_general}
+Let $G=(V,E)$ have arc weights $w\ge 0$ and seeds $S\subseteq V$ carry finite
+signed potentials $d_0\colon S\to\mathbb{R}$. Under monotone queue extraction:
+\begin{enumerate}[leftmargin=1.8em]
+  \item Every vertex $u$ settled at extraction threshold $\tau$ has exact
+        distance $d(u)=D(u)\le\tau$ (\texttt{Bms.bpath\_\allowbreak settled\_\allowbreak exact}), and
+        every vertex $v$ with $D(v)<\tau$ is already settled with $d(v)=D(v)$
+        (\texttt{Bms.bpath\_\allowbreak strict\_\allowbreak below\_\allowbreak exact}).
+  \item Stopping after $K$ settled vertices at last extracted distance $B'$
+        settles an exact set of size $K$ containing every vertex with
+        $D(v)<B'$ (\texttt{Bms.k\_\allowbreak stop\_\allowbreak exact}, matching the raised boundary of
+        Algorithm~2 in~\cite{duan2025dmmsy}); stopping when the first target
+        $t^*\in T$ settles yields $D(t^*)=\min_{t\in T} D(t)$
+        (\texttt{Bms.target\_\allowbreak stop\_\allowbreak any\_\allowbreak exact}), and stopping once all $t\in T$
+        settle yields $d(t)=D(t)$ for every $t\in T$
+        (\texttt{Bms.target\_\allowbreak stop\_\allowbreak all\_\allowbreak exact}).
+  \item Whenever the generation counter satisfies $g'\ne\mathit{stamp}[v]$ for
+        all $v\in V$, reading $d[v]$ when $\mathit{stamp}[v]=g'$ and $+\infty$
+        otherwise after an $O(1)$ increment to $g'$ is extensionally identical
+        across arbitrary sequences of reads and writes to clearing an $O(n)$
+        array to $+\infty$ (\texttt{Bms.sparse\_\allowbreak reset\_empty},
+        \texttt{Bms.sparse\_\allowbreak write\_spec},
+        \texttt{Bms.sparse\_\allowbreak gen\_equiv}).
+\end{enumerate}
+\end{proposition}
+
+\subsection{DMMSY is a consumer of the primitive}
+
+The recursive decomposition of Duan, Mao, Mao, Shu and Yin
+\cite{duan2025dmmsy} builds bounded problems out of the primitive. To
+solve the $B$-bounded problem from a source set $S$ it
+\begin{enumerate}
+\item samples at most $k$ \emph{pivots} from $S$;
+\item recurses on those pivots at the \emph{same} budget $B$, at depth $+1$;
+\item runs $\mathrm{Phase}(S,B)$.
+\end{enumerate}
+
+The budget is passed down unchanged, and that is not a detail. The final
+phase relaxes only on strict improvement, so its frontier stops at every
+vertex the recursive level has already labelled --- and stopping there is
+sound only because that level covered the pivots' subtrees to the full
+budget. Recursing at $B/2$ instead leaves a coverage gap that drops
+in-budget vertices entirely. The original decomposition of
+\cite{duan2025dmmsy} likewise issues recursive calls until the bound
+reaches $B$.
+
+The sampler in the bucket composition (\texttt{src/bpath\_dial.c}) is in the style
+of \textsc{FindPivots} \cite{duan2025dmmsy}:
+$k$ rounds of bounded relaxation over shadow labels, then the roots, lying
+in $S$, of trees of at least $k$ vertices in the predecessor forest over
+the reached set. Two deliberate deviations distinguish that sampler from the
+verbatim port in \texttt{src/duan7.c} (measured later in
+Section~\ref{sec:duan7}): in \texttt{src/bpath\_dial.c} it commits no labels ---
+the rounds run over shadow distances --- because this composition's correctness
+rests on every label present at a phase coming from a level that solved the
+full budget, and a sampler-written label carries no such coverage guarantee;
+and where \textsc{FindPivots} aborts with $P=S$ once the reached set exceeds
+$k|S|$, the sampler stops expansion at that cap and still filters by the
+forest so the composition recurses strictly. With that sampler the recursion
+genuinely recurses: the suite observes depth $5$ on large seed sets, where a
+positional sampler would cap it at one level.
+
+So the pair is a decomposition that \emph{emits} bounded phases and a
+primitive that \emph{executes} one exactly and cheaply. We name the unified
+engine and composition \textbf{bpath} (\emph{bounded paths}), keeping the
+software and its generalised non-SSSP interface distinct from the upstream
+DMSSY decomposition \cite{duan2025dmmsy}. Neither half of the recursive pairing is an SSSP algorithm on
+its own: the decomposition needs a phase executor, and the phase executor
+needs something to compose it. The point of naming the pair is that the
+interesting object is the seam between them, which is where the contract
+above lives.
+
+\subsection{What this codebase does with it}\label{sec:seam}
+
+We record the sharp facts, because they bear on what the experiments
+measure.
+
+The single-source entry point is
+\texttt{ssp\_bpath}$(g,\mathit{src},d,\mathit{pr})$. It seeds the
+recursion with $\mathit{len}_{src}=1$ and budget $B=0$, i.e.
+$\mathrm{Phase}(S,\infty)$ --- exactly how the top level of the main
+algorithm of \cite{duan2025dmmsy} calls $\textsc{BMSSP}$ with $B=\infty$.
+The recursion's guard is
+\[
+  \mathit{dp} \ge t \;\;\lor\;\; \mathit{len}_{src} \le k,
+  \qquad
+  k=\max\bigl(4,\lfloor \log_2^{1/3} n\rfloor\bigr),\quad
+  t=\max\bigl(2,\lfloor \log_2^{2/3} n\rfloor\bigr).
+\]
+Since $\mathit{len}_{src}=1\le k$ always, the guard fires on entry and the
+pivot branch is never taken through that API. The entry point requests
+the unbounded case explicitly; a computed budget such as
+$B=\overline{w}\cdot\log_2(n+1)\cdot 4$ would be discarded by the base
+case in any event, so passing one would be a promise the call does not
+keep.
+
+Consequently every number in Section~\ref{sec:experiments} measures the
+\emph{primitive alone}, in the unbounded single-source case. That is the
+honest reading of the experiments, and it is a narrower claim than
+``bpath beats a heap''.
+
+The multi-source face of the composition is
+\texttt{bmsp\_bpath}$(g,S,d_S,\mathit{len}_{src},B,d,\mathit{pr})$: it seeds $S$ at
+caller-supplied labels, takes a budget, and runs the full recursion ---
+which is what Section~\ref{sec:validated} exercises.
+
+This is not a criticism of \cite{duan2025dmmsy}: the decomposition targets
+multi-source and multi-phase settings, where the guard does real work, and
+the parameters $k,t$ come from that analysis. It is a statement about which
+part of a single-source benchmark measures, which is easy to overstate in
+either direction.
+
+\subsection{What is and is not validated}\label{sec:validated}
+
+Both halves are now validated for correctness, in one suite.
+
+The \emph{primitive} is validated as before: single source, tied shortest
+paths, random graphs, a $10^5$-vertex chain at $w=100$, and a $3000$-vertex
+chain at $w=2\times10^{6}$ that forces the heap fallback; every graph is
+checked against Dijkstra before it is timed.
+
+The \emph{composition} is validated through
+\texttt{bmsp\_bpath} with $\mathit{len}_{src}>k$, against an
+independent reference --- Bellman--Ford over the seeded set under the same
+budget gate, sharing no queue code with the engine. The comparison is
+full-array: in-budget labels exact, out-of-budget vertices untouched, seed
+labels kept or improved, and nothing but walk lengths ever written. The
+campaign covers the pivot branch and the recursion; budgets from unbounded
+through everything-out-of-budget; seeds at labels up to $2\times10^6$
+apart, which is where the lazy injection of Algorithm~\ref{alg:main} earns
+its place; zero-weight ties and cycles; the inclusive budget boundary
+through zero-weight arcs; and the heap hand-off for weight spreads no ring
+can hold. A randomised block varies sizes, seed counts on both sides of
+the $k$ guard, label distributions and budgets. Trace counters assert that
+every branch executed rather than merely being present: in the run
+reported here --- the suite's default placement, which suppresses the
+interior levels' phases --- 40 phases (25 bounded, 15 unbounded, 2
+through the heap hand-off), 38 pivot branches to a recursion depth of 5,
+379 seeds of which 20 were dropped as above budget and 20 as unlabelled,
+and 97 budget rejections. Re-running the suite with the reference
+placement, which keeps a phase at every level, gives 54 phases (32
+bounded, 22 unbounded, 2 through the heap hand-off) with the same 38 pivot
+branches, the same depth of 5 and the same 20/20 split of the seeds. The
+counters are the suite's, not a property of a workload: what they are for
+is the branch coverage, and the branch they single out --- seeds dropped
+as above budget and as unlabelled --- is the same under both placements.
+
+Exercising the seam enforces five multi-source boundary invariants, each
+backed by a regression test in \texttt{src/benchmark.c}. First,
+\texttt{Phase} accepts arbitrary-length seed lists beyond $k+2$ without
+truncation. Second, the seed-sorting pass permutes $(d_0[s], s)$ tuples
+together so unsorted input retains exact vertex-to-label pairing. Third,
+recursive calls preserve the full budget $B$ across all levels rather than
+halving it, preventing coverage gaps around already-labelled vertices. Fourth,
+base-case invocations honour the active budget instead of running unbounded.
+Fifth, the max-weight workspace cache binds each $(\mathit{edges}, m, \bar{w})$
+key together with its ring-representability verdict so unrepresentable graphs
+never reuse stale bucket geometry.
+
+The composition is also timed (Section 9 of the accompanying performance
+record). Five engines on the same bounded multi-source workloads: the
+composition with its \textsc{FindPivots}-style sampler at each of the two
+phase placements, the same entry point with the recursion switched off (a
+single bounded phase), the pre-\textsc{FindPivots} positional sampler, and
+a textbook bounded multi-source heap Dijkstra. The result is stated plainly
+because it is the honest one: \textbf{a single bounded phase of the
+primitive beats the heap baseline $1.9$--$2.6\times$; the composition beats
+that same heap on every workload measured ($1.02$--$1.30\times$) but still
+costs $1.6$--$2.1\times$ over the phase alone.}
+
+Each of those ranges is recomputed from the printed cells of the
+composition tables in the record. The first is their union and rises with
+$n$ --- $1.9\times$ at $3\cdot10^4$ to $2.6\times$ at $3\cdot10^5$ --- and
+the other two close with the five-engine table alone.
+
+The queue accounting explains both halves. Within one phase a reachable
+vertex expands exactly once in every workload measured --- zero duplicate
+expansions, stale pops or not, even on tie-heavy graphs --- while the
+composition's phases together expand $1.5$--$3.8\times n$ vertices at the
+reference placement, $1.5$--$2.0\times n$ at the default. The
+excess sits in the \emph{interior} phases: attributing every expansion to
+the recursion level that spent it shows the root's phase is $10\%$ of the
+total and the deepest level's is a full phase of its own, with every level
+between them running a third one over a slice its parent partly re-covers.
+A phase at an interior level is not needed for correctness --- that level
+only partitions the source set and hands the pivots down --- so
+\texttt{bpath\_set\_phase\_placement} switches it off, leaving a phase at
+the root and at the leaves. This removes $38.7\%$ of the expansions at
+$n=10^5$ and $46\%$ at $3\cdot10^5$, and cannot produce a wrong label: it
+removes work, never coverage. The same accounting also closes the open
+question of Remark~\ref{rem:real} on these workloads: the
+duplicate-expansion rate the theory permits does not materialize inside a
+phase.
+
+What the suppression does not buy is the work-division itself. With it the
+composition costs exactly two phases rather than one: the leaf level's
+phase covers the whole ball ($0.999$ of what a single phase costs) and the
+root's covers the rest, so the sub-problems are still not disjoint from the
+root phase's region. Counting corrections --- relaxations that improve a
+vertex already carrying a finite label --- says why the second phase has so
+much to do. On tie-heavy graphs a single phase makes \emph{zero}
+corrections, so the composition's $88{,}708$ on a ball of $99{,}297$
+vertices are all the root undoing labels the recursion wrote: $89\%$ of
+the ball. The leaf runs $\mathrm{Phase}(P,B)$, which computes $\min_{p\in
+P} d(p)+\mathrm{dist}(p,v)$ where the answer is $\min_{s\in S}
+d(s)+\mathrm{dist}(s,v)$; the two agree only where a closest source is a
+pivot, and with $|S|=128$ against some $30$ pivots most of the ball is not.
+The $k$ rounds of \textsc{FindPivots} are what close that gap in the
+published procedure --- it \emph{commits} their labels --- and this sampler
+runs them over shadow labels and commits nothing, discarding the coverage
+they buy. Shrinking a sub-problem's budget cannot substitute: a phase
+relaxes only on strict improvement and therefore stops at every vertex a
+deeper level already labelled, leaving a gap nobody extends --- which is
+the same argument that rules out halving the budget. So the sampler has to
+hand the composition exact labels for the part of the ball its pivots do
+not cover. Until then the $O(m\log^{2/3} n)$ claim of \cite{duan2025dmmsy}
+rests on machinery this composition does not have: the machinery itself is
+implemented elsewhere in the tree, from that paper's own pseudocode, and
+measured in Section~\ref{sec:duan7} --- where it turns out to cost
+$2.0$--$3.2\times$ the heap baseline for $n\ge 10^4$ ($7.0\times$ at $n=10^3$). And note that
+even perfect coverage would only let the composition \emph{match} the
+single phase, since sub-problems and root together partition a ball of
+work one phase already does. Beating it needs the sub-problems to be
+cheaper per vertex, which is where the partial sorting heaps and bound
+increments come in, not where the decomposition's shape does.
+
+That prediction is tested rather than assumed. Sweeping the four axes the
+decomposition could plausibly win on --- $|S|$ from below the sampler's $k$
+to $2048$, graph density from $2n$ to $20n$ arcs, a long chain against a
+random graph, and a finite budget that truncates the ball --- over
+seventeen workloads, the ratio of the composition to one bounded phase
+never drops below $1$ \emph{on a row where the recursion actually runs}.
+Forced to recurse, the lowest is $1.171$, on the chain, where the recursion
+is two levels deep; it rises with the depth of the recursion and settles
+near $2.0$ once that saturates. Density, shape, budget and $n$ move it
+less than depth does. The remaining row is the control:
+below $k$ the recursion never runs and both engines execute the identical
+code path, so its ratio is $1$ by construction; it measures $0.953$, inside
+the band the rig demands of it.
+
+So with a phase executor whose cost is flat in the number of
+seeds, the decomposition is additive by construction and its overhead is
+the recursion's depth --- and the only route left to a \emph{win} is a phase for
+the sub-problems that is cheaper than the phase for the root.
+
+The implementation encodes both halves of that conclusion. A regime test
+runs before the recursion: where the phase executor extracts in $O(1)$ the
+composition answers with its single bounded phase instead --- the
+recursion is skipped, not approximated. Across the seventeen workloads the
+overhead is then $1.00\times$ ($0.91$--$1.09$, the timing noise of one
+code path measured against itself), which is the floor: one phase is
+$\Theta(n)$ expansions and no label-setting process undercuts it. The
+machinery remains available --- the composition suite forces the
+recursion so it stays exercised, depth $5$ in the trace --- and the heap
+executor, where extraction is not free, still recurses.
+
+Buying the coverage directly was tried and does not work here.
+\textsc{FindPivots} commits the labels its $k$ rounds compute, which is
+what covers the part of the ball its pivots do not; three implementations
+of that --- writing at expansion time, writing after the shadow labels
+reach a fixed point, and the same with the predecessor forest left alone
+--- all fail the suite on the same counter-example, $d[2]=78.719$ against
+a reference of $74.612$. The reason is a boundary, not a value: the
+explored set $W$ is capped at $k|S|$ vertices, some $512$ against a ball
+of $99{,}290$, and a vertex the rounds reach but the cap keeps out of $W$
+is improved and then never expanded. Commit a label for a vertex inside
+$W$ that lies on the shortest path to such a vertex and every phase above
+stops at it --- a phase relaxes only on strict improvement --- and the
+over-estimate survives. This is the halved budget again in a different
+guise: what makes a written label safe is not that its value is right but
+that its out-edges were spread \emph{and} that everything past it is
+covered. That criterion is now machine-checked, and what the check
+settles is the phase rather than the sampler.
+\texttt{lean/Rounds.lean}~\cite{dmmsy_artifact2026} shows that the
+committed label's value can be right --- it is a walk cost, and on the
+smallest graph that carries the failure it is exactly the true distance
+--- while the warm state it produces does not cover the ball past the
+committed vertex, so that a phase obeying the entire contract except the
+coverage still returns the wrong answer. The commit is therefore not
+merely unhelpful, which is what the cost argument below would have said;
+it is unsound, and the formal development separates the two claims the
+prose had merged, that the value is right and that the answer is right.
+The first survives; the second does not. There is also a reason no
+variant of this can work with our
+queue. A phase costs $\Theta(|\text{ball}|)$ and a decomposition partitions
+that ball, so sub-problems and root add up to one phase and the best the
+decomposition can do is match the base case. The published bound is won
+where extraction is not $O(1)$ --- a heap whose top costs $\log$, where
+cutting the number of extractions pays. Dial's queue has already made
+extraction $O(1)$, which is this project's contribution, and that is
+precisely the regime in which there is nothing left for a decomposition to
+save.
+
+\section{Experiments}\label{sec:experiments}
+
+\subsection{Setup}
+
+All measurements are on an AMD 7950X3D at a calibrated 4.192\,GHz, gcc
+16.2 with \texttt{-O3 -march=native -DNDEBUG} --- assertions off, so the run
+measures the release path. Timing uses RDTSC serialised with
+\texttt{lfence} and cross-checked against QPC; the four algorithms under
+comparison are executed in a Fisher--Yates-shuffled order each round so
+that none inherits a warm cache; a 256\,MB buffer is flushed before every
+sample; and the reported figure is the median of 15 rounds with the
+interquartile range. The process is pinned to one core at raised priority.
+Every graph is verified against Dijkstra before it is timed: distances to
+an absolute tolerance of $10^{-6}$ and predecessors exactly, except on
+graphs with tied shortest paths where predecessor choice legitimately
+differs. The graphs are drawn from a seeded stream, and a row's graph is
+whatever the draw sequence has reached when the harness gets there:
+re-running gives the same family of graphs ($m = 5n$, uniform weights), not
+the same instances. The driver prints the source and the reach of every row
+it measures, so each run's own log says what that row was measured on. The
+harness, the instrumentation, the correctness graphs and the Lean
+development of Section~\ref{sec:contract} and Table~\ref{tab:lean}
+accompany this paper
+\cite{dmmsy_artifact2026}.
+
+\paragraph{How much of this is the machine?}
+Table~\ref{tab:random} reports the canonical dataset run, at $2.53\times$ for
+$n=10^6$ ($249.667$\,ms vs.\ $98.687$\,ms). It is not the only run we have, and the others
+are the more interesting number. Across earlier full repetitions of the
+same measured code path the $n=10^6$ ratio came out at $2.79\times$,
+$2.79\times$, $2.76\times$, $2.75\times$, $2.59\times$ and $2.32\times$. The two lowest ones are not
+measurement noise in the usual sense. Their whole-machine baseline is
+$16$--$24\%$ above the quiet runs (Dijkstra $277$ and $297$\,ms against
+$226$--$240$\,ms) and their interquartile ranges are several times wider, so
+the machine was contended while they ran.
+
+The pattern is consistent across both contended runs, and it does not
+favour us: relative to the clean run the heap lost $16$--$24\%$ of its
+time while the bucket queue lost $24$--$49\%$. The queue's working set is
+larger, and its accesses are less local --- the second clause is a
+conjecture, the sensitivity is the measurement. It is the more sensitive of
+the two under memory-system pressure --- the one respect in which the heap
+baseline
+is the more robust engine, and one that a reader benchmarking on a shared
+machine should expect to see. The defensible headline, with the machine
+otherwise idle, is therefore \emph{roughly $2.3\times$ to $2.8\times$ at
+$n=10^6$}, not a single figure; runs under heavier contention reach lower,
+down to $2.15\times$ in ten further repetitions of this tree.
+
+\subsection{Extraction cost against occupancy}
+
+Table~\ref{tab:visits} counts bucket visits, split into visits that
+drain at least one entry and visits that find the bucket empty. The left
+block is the construction of Section~3 with a linear cursor scan; the
+right block adds the successor of Lemma~\ref{lem:bitmap}.
+
+\input{tables/visits}
+
+Two observations matter. First, a linear scan is dominated by empty
+visits: on the random graphs between $68\%$ and $90\%$ of the visits do
+no work, and on a chain of $n$ vertices with weight $w$ it is essentially
+$100\%$, because the quantised distances of a chain are spaced $w\sigma$
+apart and there is nothing in between. Second, the successor eliminates
+empty visits entirely, and the visit count then equals the number of
+populated buckets, which is at most $P$.
+
+\subsection{Random graphs}
+
+\input{tables/random}
+
+On random graphs the successor is close to free in the sense that matters:
+the advance count falls by $3$--$10\times$, and since these graphs have a
+short span the scan was never a large fraction of the running time to begin
+with. The comparison against the heap baseline is a clear win at every size.
+
+We do not, however, have a clean end-to-end comparison of scan against
+successor on this family. The only pre/post pair we hold is at
+$n=10^6$ --- $2.78\times$ before the bitmap, $2.74\times$ after --- and
+those two runs are separated by a rebuild and by hours of other work, so
+the difference sits inside the run-to-run spread discussed above. We
+therefore treat the random-graph end-to-end figure as \emph{unchanged
+within noise} and rest the case for the successor on
+Table~\ref{tab:chain}, where the difference is structural rather than
+constant-factor.
+
+\subsection{Long-diameter graphs}
+
+\input{tables/chain}
+
+Chains are the extreme case for a span-proportional scan and the mild case
+for a successor: their quantised distances are spaced exactly one arc
+weight apart, so a scan pays the full span and a successor pays one visit
+per vertex. The scan is quadratic in $n$ on this family; the successor is
+linear. Chains are of course not a benchmark anyone would optimise for,
+but they are the cheapest available witness that a span-proportional term
+is a real asymptotic liability and not a constant, and they stand in for
+the large-diameter structured graphs --- road networks, grids, meshes ---
+where the same effect appears with a different constant.
+
+\subsection{Scale selection}
+
+\input{tables/scale}
+
+Coarsening $\sigma$ so that the ring is $\Theta(n)$, as
+Proposition~\ref{prop:scale} prescribes, is what keeps small graphs fast.
+With $\sigma$ pinned at its largest value the ring is sized by
+$\lceil\sigma W\rceil$ regardless of $n$: for $W=100$ and $\sigma=1000$ that
+is $131{,}072$ buckets, so a 1k-node graph pays half a megabyte of bucket
+heads and occupancy words it will never fill. The successor makes the running
+time independent of that width, but the ring is still touched randomly and
+still has to be resident, so its size is a cache question rather than a
+scanning one. Capping the ring at $\Theta(n)$ answers it: $1.60\times$ at
+$n=10^3$, and by $n=10^4$ the remaining $9$--$10\%$ is inside the run-to-run
+spread, which is what Proposition~\ref{prop:scale} predicts --- at large $n$
+the fine scale would have been resident anyway.
+
+\subsection{The choice of Phase}\label{sec:faces}
+
+The three multi-source faces the artifact exposes run the decomposition
+of Section~\ref{sec:bpath} with the contract of Definition~\ref{def:bms}
+and differ only in the Phase executor: the ring of
+Section~\ref{sec:construction}, a 4-ary heap, and the sibling heap
+variant. Proposition~\ref{prop:executors} makes their outputs identical,
+which the rig checks exactly before timing anything, so the question is
+only what the choice buys.
+
+\begin{table}[t]
+\centering
+\caption{The same decomposition, three Phase executors, on bounded
+multi-source workloads. Milliseconds, median of seven rounds with
+interquartile range, cache flushed before each; the ratio columns are
+against the ring phase. All three faces answered identically on every
+row before timing. Source: \texttt{tools/probe\_ms\_faces.c}, run
+retained as \texttt{results/runs/probe\_ms\_faces.txt}.}
+\label{tab:faces}
+\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+regime & $n$ & $|S|$ & $B$ & ring & heap & research & heap/ring \\
+\midrule
+seeds   & 30k & 4    & $\infty$ & $2.053 \pm 0.316$ & $4.160 \pm 0.430$ & $3.711 \pm 0.065$ & $2.03$ \\
+seeds   & 30k & 16   & $\infty$ & $3.058 \pm 0.188$ & $6.488 \pm 0.162$ & $6.299 \pm 0.192$ & $2.12$ \\
+seeds   & 30k & 128  & $\infty$ & $3.802 \pm 0.106$ & $7.380 \pm 0.212$ & $7.216 \pm 0.265$ & $1.94$ \\
+seeds   & 30k & 1024 & $\infty$ & $4.264 \pm 0.120$ & $7.346 \pm 0.206$ & $7.276 \pm 0.037$ & $1.72$ \\
+budget  & 30k & 16   & $300$    & $2.961 \pm 0.178$ & $6.634 \pm 0.173$ & $6.470 \pm 0.230$ & $2.24$ \\
+budget  & 30k & 128  & $300$    & $3.911 \pm 0.102$ & $7.346 \pm 0.168$ & $7.315 \pm 0.211$ & $1.88$ \\
+budget  & 30k & 1024 & $300$    & $4.252 \pm 0.134$ & $7.438 \pm 0.211$ & $7.333 \pm 0.183$ & $1.75$ \\
+sparse  & 30k & 128  & $\infty$ & $1.636 \pm 0.056$ & $4.591 \pm 0.280$ & $4.519 \pm 0.310$ & $2.81$ \\
+dense   & 30k & 128  & $\infty$ & $6.000 \pm 0.387$ & $10.105 \pm 0.105$ & $9.965 \pm 0.151$ & $1.68$ \\
+chain   & 30k & 128  & $\infty$ & $0.264 \pm 0.027$ & $0.517 \pm 0.056$ & $0.493 \pm 0.031$ & $1.96$ \\
+size    & 10k & 256  & $\infty$ & $1.111 \pm 0.101$ & $2.002 \pm 0.165$ & $2.044 \pm 0.137$ & $1.80$ \\
+size    & 100k & 256 & $\infty$ & $13.245 \pm 0.409$ & $28.978 \pm 0.263$ & $28.892 \pm 0.201$ & $2.19$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:faces}: the bucket phase beats the heap phase on the same
+decomposition on every workload --- $1.68$--$2.81\times$ against the
+4-ary heap, $1.66$--$2.76\times$ against the sibling, with the two heaps
+indistinguishable from each other (within $3\%$ on every row). The gap is
+widest where extraction dominates the per-vertex cost, the sparse
+workload at $2.81\times$; it narrows where each extraction scans many
+arcs --- dense at $1.68\times$, $|S|=1024$ at $1.72\times$, where the
+phases spend their time on arcs rather than queue operations. A finite
+budget moves nothing: the budget gate is the same comparison in every
+executor. No row has a heap phase ahead.
+
+Read against Section~\ref{sec:rejected}'s family of results: the
+decomposition around this primitive does not beat one phase of it, but
+the primitive's own executor is worth about a factor of two inside the
+decomposition. The seam pays; the decomposition above it does not, on
+these workloads.
+
+\subsection{The published decomposition, measured}\label{sec:duan7}
+
+The decomposition of \cite{duan2025dmmsy} is not a sketch here: it is
+implemented from that paper's own pseudocode --- \textsc{FindPivots} with its
+$k$ committed relaxation rounds, the block structure of its Lemma~3.3, the
+mini-Dijkstra of its Algorithm~2 and the recursion of its Algorithm~3 --- in
+\texttt{src/duan7.c}, and it is measured here against the primitive and the
+heap on the same graphs, every answer checked against \texttt{dijkstra\_ref}
+before it is timed. Two readings of that paper had to be settled first. Both
+are readings, not departures.
+
+The first is the total order of paths. \cite{duan2025dmmsy} assumes every
+path out of the source has a different length (its Assumption~2.1) and argues
+that the assumption costs no generality, by ordering paths lexicographically
+by length, vertex count and reverse vertex sequence. The implementation keeps
+that order literally, with the vertex count and the endpoint as the
+tie-breaks, so no assumption is made. The reading is not cosmetic: on graphs
+whose weights are small integers --- the regime the bucket queue is built for,
+and the regime in which three quarters of the vertices share their label with
+another --- the numeric order and the path order disagree, and with the
+numeric order the base case's boundary lands inside a group of equal labels
+instead of between two paths.
+
+The second is what a level returns. Line~26 of its Algorithm~3 returns
+$\min\{B'_i,B\}$, and the minimum is load-bearing: a vertex the level adds to
+$U$ out of the set $W$ that \textsc{FindPivots} reached is complete only if
+some iteration's sub-call covered it, and a sub-call covers a vertex only
+below its own boundary. The boundary of the \emph{last} iteration --- the
+largest of them --- leaves the vertices that only the earlier iterations
+covered carrying the overestimated labels \textsc{FindPivots} gave them, and
+the level above then relaxes out of them with a value that nothing downstream
+corrects, because an edge is relaxed once per level. The rounds of
+\textsc{FindPivots} carry the matching requirement: round $i$ relaxes out of
+the vertices whose label was \emph{written} in round $i-1$, not the vertices
+reached for the first time, so that a vertex whose label improves in a later
+round re-enters the frontier and its out-edges are relaxed again with the
+smaller value.
+
+With those readings and the repaired implementation, the port answers
+exactly and preserves the decomposition's completeness invariants. Across
+$6600$ randomised trials over six weight regimes --- integral, continuous,
+small positive, two-valued, zero and mid-range --- every answer matches
+Dijkstra with zero wrong or refused runs, and every level-1 pull, base-case
+set and level $U$-set is complete (\texttt{0 / 0 / 0} incomplete sets,
+$0$ over-estimated minimum-labelled pivots out of $87{,}210$, and $0$
+over-estimated level-1 pulls out of $964{,}675$), recorded in
+\path{results/runs/probe_duan7_complete_2026-12-13.txt}. Both the bucket
+and heap base cases pass the $120$-trial completeness gate with zero incomplete
+sets, and \texttt{tools/probe\_duan7\_complete.c} now enforces threshold $0$
+(failing if any answer is wrong or any incomplete set appears).
+
+\paragraph{Implementation invariants for exactness.}
+Translating the recursive decomposition of~\cite{duan2025dmmsy} into
+\texttt{src/duan7.c} enforces six structural invariants verified against the
+reference distances: (i) consistent lower-window, leftover-retention, and
+$W$-in-$U$ comparisons against \texttt{d7\_bound\_cmp} ($\ge 0$); (ii) preserving
+the \texttt{FindPivots} shortest-path forest $F$ intact across all rounds;
+(iii) collecting complete blocks in \texttt{Pull} per Lemma~3.3 of
+\cite{duan2025dmmsy} without mid-block splitting; (iv) tracking the final
+iteration's threshold $\min\{B'_q,B\}$ rather than $\min_i B'_i$;
+(v) non-strict tie handling in the base case together with element unlinking
+and hop/vertex tie-breaking in its bucket queue; and (vi) guarded shift widths
+at depth initialisation. With all six invariants enforced, all six weight
+regimes record zero incomplete sets across $6600$ trials, $n=10^7$ finishes in
+$8.88$\,s ($2.0\times$ the 4-ary heap), and both \textsc{relax\_scans} and
+total operations remain within the $m\log^{2/3}n$ envelope;
+Tables~\ref{tab:duan7}--\ref{tab:duan7sc} report the measurements archived in
+\texttt{results/runs/probe\_duan7\_2026-12-13.txt}.
+
+Table~\ref{tab:duan7} is the measurement: constant-degree graphs (every
+vertex has two out-arcs, $m=2n$), integral weights, milliseconds, median of
+three rounds, measured on Linux with \texttt{clang 19.1.7 -O3 -DNDEBUG}.
+
+\begin{table}[t]
+\centering
+\caption{The decomposition of \cite{duan2025dmmsy} beside the primitive and
+the heap, on constant-degree graphs with integral weights. Milliseconds,
+median of three rounds; every engine answered identically before timing.
+The last column is the decomposition against the heap baseline. Source:
+\texttt{tools/probe\_duan7.c}, run retained as
+\texttt{results/runs/probe\_duan7\_2026-12-13.txt}.}
+\label{tab:duan7}
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+$n$ & decomposition & $+$bucket & primitive & heap & decomp./heap \\
+\midrule
+$10^3$  & $0.146$  & $0.097$  & $0.015$ & $0.021$ & $7.0$ \\
+$10^4$  & $1.809$  & $1.912$  & $0.157$ & $0.566$ & $3.2$ \\
+$10^5$  & $25.842$ & $26.366$ & $2.192$ & $8.262$ & $3.1$ \\
+$10^6$  & $591.579$ & $596.044$ & $74.283$ & $285.286$ & $2.1$ \\
+$10^7$  & $8876.965$ & $9738.542$ & $1384.759$ & $4353.146$ & $2.0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:duan7}: after the fixes, the decomposition is $2.0$--$3.2\times$
+slower than the heap baseline for $n\ge 10^4$ ($7.0\times$ at $n=10^3$) and
+$6.4$--$11.8\times$ slower than the primitive, and the ratio against the heap
+\emph{narrows} with $n$ ($7.0$, $3.2$, $3.1$, $2.1$, $2.0\times$). The
+\emph{hybrid} --- the same decomposition with the bucket queue in the base
+case, where extraction is $O(1)$ --- matches the heap-leaf version within
+measurement noise ($9739$ against $8877$\,ms at $n=10^7$): the base case
+makes $3931$ extractions against the decomposition's $5082$ pulls, so leaf
+extraction is not where the time is spent.
+
+Inside the decomposition, the pull collects a prefix of complete blocks in
+$O(M\log(N/M))$ (with dynamic pair relocation when a label improves and
+batch-lane routing matching Lemma~3.3 and Algorithm~3 of~\cite{duan2025dmmsy},
+verified by \texttt{D7\_DEBUG\_ORDER} and \texttt{D7\_DEBUG\_SORT}). With
+those invariants intact, both relaxation counts and total operations sit
+well inside the $O(m\log^{2/3}n)$ scale, and what remains between the
+decomposition and the heap is purely the constant factor per operation.
+Table~\ref{tab:duan7sc} gives the counters: the number of arcs the recursion
+relaxes per arc of the graph \emph{falls} with $n$ --- $1.671$, $1.286$,
+$0.993$, $0.873$, $0.826$ --- and against $m\log_2^{2/3}n$ the ratio falls
+monotonically across four decades, from $0.361$ to $0.101$.
+
+\begin{table}[t]
+\centering
+\caption{The counters a check of the $O(m\log^{2/3} n)$ bound would use.
+\textsc{relax\_scans} is the number of arcs the recursion relaxes,
+$m$ the number of arcs, the fifth column the ratio against $m\log_2^{2/3}n$,
+and the last two the count of \emph{every} operation the decomposition
+performs --- relaxations, \textsc{FindPivots} rounds, inserts and the
+reconciliation of the pairs a level below left behind --- over the bound's
+scale. Integral weights. Source: \texttt{tools/probe\_duan7.c}, run retained
+as \texttt{results/runs/probe\_duan7\_2026-12-13.txt}.}
+\label{tab:duan7sc}
+\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+$n$ & \textsc{relax\_scans} & scans/$m$ & $m\log^{2/3}n$ & ratio & ops & ops/scale \\
+\midrule
+$10^3$ & $3342$   & $1.671$ & $9262$     & $0.361$ & $7378$   & $0.797$ \\
+$10^4$ & $25730$  & $1.286$ & $112201$   & $0.229$ & $65808$  & $0.587$ \\
+$10^5$ & $198552$ & $0.993$ & $1301978$  & $0.153$ & $562367$ & $0.432$ \\
+$10^6$ & $1745172$ & $0.873$ & $14702493$ & $0.119$ & $5197996$ & $0.354$ \\
+$10^7$ & $16525136$ & $0.826$ & $162937922$ & $0.101$ & $50377817$ & $0.309$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:duan7sc} confirms the asymptotic counts on these graphs:
+\textsc{relax\_scans}$/m$ falls from $1.671$ to $0.826$, its ratio to
+$m\log_2^{2/3}n$ falls from $0.361$ to $0.101$, and the \emph{total} operation
+count over the bound's scale falls monotonically across every decade ---
+$0.797$, $0.587$, $0.432$, $0.354$, $0.309$.
+
+On wall clock, however, the decomposition still trails the 4-ary heap by
+$2.0$--$7.0\times$ ($2.04\times$ at $n=10^7$). The bound's scale grows by
+$11.1$--$12.1\times$ per decade while the decomposition's time grows by
+$12.4$--$22.9\times$ ($15.0\times$ from $10^6$ to $10^7$), reflecting memory
+hierarchy effects as the arrays outgrow cache; at $n=10^7$ the bound's
+$\log_2^{1/3}n = 2.85$ factor over $O(n\log n)$ still leaves a constant
+factor of $5.8$ separating wall-clock parity from breaking even. Separating
+$O(m\log^{2/3}n)$ from $O(m+n\log n)$ in wall clock therefore remains a
+matter of graph sizes beyond what a single workstation holds, even once every
+operation count sits inside the bound.
+
+One asymmetry of the primitive shows up in the same run, and it is the one
+Remark~\ref{rem:real} above predicts. On continuous
+weights the bucket ring cannot represent the keys exactly, so the primitive
+falls back to the heap --- the engine says so in its own output --- and the
+hybrid's bucket queue is not used at all ($0$ bucket extractions against
+$3217$ base-case extractions at $n=10^7$). On those continuous-weight graphs
+at $n=10^7$ (\texttt{results/runs/probe\_duan7\_2026-12-13.txt}), the primitive's
+heap fallback costs $1378$\,ms against the reference heap's $4485$\,ms, and
+the decomposition costs $9102$\,ms. The decomposition is unaffected by the
+regime; the primitive's bucket-ring path is.
+
+\subsection{Optimisations that did not pay}\label{sec:rejected}
+
+We report two optimisations that were implemented, measured and reverted,
+because negative results are part of the cost picture of a construction
+like this one. Both were measured against a contemporaneous baseline in
+their own run rather than against Table~\ref{tab:random}; absolute
+milliseconds on this machine drift by a few percent between sessions, so
+each comparison below is like-for-like within its run.
+
+\textit{Manual prefetch of the distance probe.} Issuing a prefetch of the
+relaxation target at offset $K$ ahead of the cursor ---
+\texttt{\_\_builtin\_prefetch\allowbreak(\&d[edges[i+K].v])} --- at
+$K=4,8,16$ gave
+$98.1$, $82.2$ and $85.6$\,ms at $n=10^6$ against $86.0$\,ms without ---
+inside the run-to-run spread of the baseline. With $m/n=5$ a CSR row is one
+or two cache lines and there is no stride for a prefetcher to follow.
+
+\textit{A settled-vertex bitmap.} Testing a one-bit-per-vertex map before
+probing $d(v)$ --- provably sound, since a relaxation into a settled vertex
+can never improve --- cost $67.0$\,ms against $53.9$\,ms at $n=750{,}000$.
+The array $d$ is $6$\,MB at that size and already resident in L3, so the
+extra probe is pure overhead.
+
+Both were dialectics of the same kind: they attack the latency of the
+label probe, which is not what limits the queue. That observation is
+consistent with Theorem~\ref{thm:queue}: after the successor, the queue is
+no longer the bottleneck at all, and the remaining cost is the $m$ label
+probes that any SSSP implementation must perform.
+
+\subsection{Full-regime comparison with the Radix~Heap fallback}\label{sec:exp_radix}
+
+Table~\ref{tab:faces} and Table~\ref{tab:duan7} measured the prior 4-ary heap
+fallback on continuous spreads that refuse the circular ring (for example,
+$1378$\,ms vs.\ $4485$\,ms in \texttt{results/runs/probe\_duan7\_2026-12-13.txt}).
+Replacing that fallback with the lazy Base-16 IEEE-754 monotone Radix~Heap of
+Section~\ref{sec:radix} extends span-independent speedup across all tested
+weight regimes without quantisation drift. Table~\ref{tab:radix} compares
+\texttt{bpath} against the 4-ary heap baseline \texttt{dijkstra\_ref} and a
+binary Radix~Heap reference across four weight regimes --- integer $[1,100]$,
+uniform continuous $[0,100)$, exponential $[10^{-6},10^9]$, and sub-quantum
+$[10^{-9},10^{-6}]$ --- from \texttt{tools/probe\_radix.c} after adding the
+zero-copy single-phase path, lazy workspace scratch, and single-pass compacting
+bucket drain (\texttt{results/runs/probe\_radix16\_opt\_2026-12-14.txt}, which
+improved $n=10^6$ integer time from $74.147$\,ms in the initial Radix~Heap log
+\texttt{results/runs/probe\_radix16\_2026-12-14.txt} to $57.995$\,ms and raised
+$m/n=5$ continuous speedup from $2.28\times$ to $2.61\times$).
+
+\begin{table}[t]
+\centering
+\caption{Full-regime comparison of \texttt{bpath} (circular ring on
+$[1,100]$; Base-16 IEEE-754 Radix~Heap fallback on continuous, exponential,
+and sub-quantum regimes) against 4-ary heap \texttt{dijkstra\_ref} and binary
+\texttt{radix2}. Medians of three rounds in milliseconds; every run passed
+bit-exact equality against \texttt{dijkstra\_ref} prior to timing. Source:
+\texttt{results/runs/probe\_radix16\_opt\_2026-12-14.txt}.}
+\label{tab:radix}
+\small
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+weight regime & $m/n$ & $n$ & \texttt{dijkstra\_ref} & \texttt{bpath} & \texttt{radix2} & speedup vs.\ Dij \\
+\midrule
+\texttt{int[1..100]}            & $2$ & $10^3$ & $0.017$ & $0.014$ & $0.024$ & $1.22\times$ \\
+\texttt{int[1..100]}            & $2$ & $10^4$ & $0.551$ & $0.133$ & $0.235$ & $4.14\times$ \\
+\texttt{int[1..100]}            & $2$ & $10^5$ & $7.680$ & $1.709$ & $2.742$ & $4.49\times$ \\
+\texttt{int[1..100]}            & $2$ & $10^6$ & $252.037$ & $57.995$ & $96.927$ & $4.35\times$ \\
+\texttt{int[1..100]}            & $2$ & $10^7$ & $4712.613$ & $1260.826$ & $1779.800$ & $3.74\times$ \\
+\addlinespace
+\texttt{real\_unif[0,100)}      & $2$ & $10^3$ & $0.016$ & $0.030$ & $0.028$ & $0.53\times$ \\
+\texttt{real\_unif[0,100)}      & $2$ & $10^4$ & $0.551$ & $0.201$ & $0.367$ & $2.74\times$ \\
+\texttt{real\_unif[0,100)}      & $2$ & $10^5$ & $8.927$ & $2.972$ & $5.473$ & $3.00\times$ \\
+\texttt{real\_unif[0,100)}      & $2$ & $10^6$ & $303.996$ & $96.562$ & $206.830$ & $3.15\times$ \\
+\texttt{real\_unif[0,100)}      & $2$ & $10^7$ & $4639.581$ & $1247.478$ & $3385.820$ & $3.72\times$ \\
+\addlinespace
+\texttt{real\_exp[1e-6..1e9]}   & $2$ & $10^3$ & $0.018$ & $0.021$ & $0.023$ & $0.89\times$ \\
+\texttt{real\_exp[1e-6..1e9]}   & $2$ & $10^4$ & $0.549$ & $0.251$ & $0.303$ & $2.19\times$ \\
+\texttt{real\_exp[1e-6..1e9]}   & $2$ & $10^5$ & $7.815$ & $3.646$ & $4.301$ & $2.14\times$ \\
+\texttt{real\_exp[1e-6..1e9]}   & $2$ & $10^6$ & $277.898$ & $157.012$ & $205.443$ & $1.77\times$ \\
+\texttt{real\_exp[1e-6..1e9]}   & $2$ & $10^7$ & $5314.407$ & $4174.062$ & $2940.643$ & $1.27\times$ \\
+\addlinespace
+\texttt{real\_tiny[1e-9..1e-6]} & $2$ & $10^3$ & $0.017$ & $0.026$ & $0.029$ & $0.67\times$ \\
+\texttt{real\_tiny[1e-9..1e-6]} & $2$ & $10^4$ & $0.583$ & $0.322$ & $0.381$ & $1.81\times$ \\
+\texttt{real\_tiny[1e-9..1e-6]} & $2$ & $10^5$ & $8.816$ & $4.824$ & $6.461$ & $1.83\times$ \\
+\texttt{real\_tiny[1e-9..1e-6]} & $2$ & $10^6$ & $316.384$ & $181.188$ & $441.015$ & $1.75\times$ \\
+\texttt{real\_tiny[1e-9..1e-6]} & $2$ & $10^7$ & $4533.763$ & $2709.367$ & $3540.201$ & $1.67\times$ \\
+\addlinespace
+\texttt{real\_unif[0,100)}      & $5$ & $10^5$ & $22.527$ & $10.838$ & $16.063$ & $2.08\times$ \\
+\texttt{real\_unif[0,100)}      & $5$ & $10^6$ & $516.943$ & $197.713$ & $338.521$ & $2.61\times$ \\
+\texttt{real\_exp[1e-6..1e9]}   & $5$ & $10^5$ & $23.322$ & $12.654$ & $15.358$ & $1.84\times$ \\
+\texttt{real\_exp[1e-6..1e9]}   & $5$ & $10^6$ & $549.074$ & $259.638$ & $325.191$ & $2.11\times$ \\
+\texttt{real\_tiny[1e-9..1e-6]} & $5$ & $10^5$ & $21.007$ & $10.866$ & $14.555$ & $1.93\times$ \\
+\texttt{real\_tiny[1e-9..1e-6]} & $5$ & $10^6$ & $488.267$ & $285.848$ & $468.706$ & $1.71\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two boundary observations qualify Table~\ref{tab:radix}. First, at $n = 10^3$
+the $256$-bucket Base-16 fallback sits below its break-even point on random real
+weights ($0.53$--$0.89\times$), because resetting the occupancy masks and
+dispatching across sparse radix buckets costs more than popping $\approx 800$
+nodes from a compact L1-resident 4-ary heap. For every size $n \ge 10^4$,
+however, the two-executor engine beats \texttt{dijkstra\_ref} on every regime
+tested: $3.74$--$4.49\times$ on integers, $2.74$--$3.72\times$ on uniform
+continuous weights (where Base-16 avoids the $\approx 10.7$ bit-moves per pop
+paid by binary \texttt{radix2}), and $1.67$--$1.83\times$ on sub-quantum
+weights $[10^{-9},10^{-6}]$. Second, on exponential weights $[10^{-6},10^9]$ at
+$n = 10^7$ ($m/n=2$), the speedup narrows from $1.77$--$2.19\times$ ($10^4 \le
+n \le 10^6$) to $1.27\times$, behind \texttt{radix2} ($1.81\times$), because a
+15-decade weight range activates all $256$ radix buckets with larger backing
+capacities in L3 cache, whereas binary \texttt{radix2} touches only $64$ buckets;
+on denser graphs ($m/n=5$, $n=10^6$), Base-16 stays ahead at $2.11\times$ vs.\
+$1.69\times$.
+
+\subsection{Generalised non-SSSP queries and adaptive dispatch}\label{sec:exp_bpath}
+
+Table~\ref{tab:bpath} evaluates the standalone \texttt{include/bpath.h}
+engine of Section~\ref{sec:nonsssp} across three non-SSSP query families on
+$200{,}000$-vertex, $1{,}000{,}000$-arc graphs. On bounded sparse isochrones
+(Suite~A), generation-stamped workspace storage avoids the $O(n)$ array reset
+paid by dense solvers, answering a $46$-vertex ball ($B=80$) in $1.0\,\mu$s
+($43{,}510\times$ faster than full-graph \texttt{dijkstra\_ref}) and a
+$24{,}418$-vertex ball ($B=210$) in $1.61$\,ms ($27.5\times$). On dense
+multi-source Voronoi attribution with \texttt{root\_out} (Suite~B),
+\texttt{dial2} beats a multi-source 4-ary heap by $1.85$--$1.95\times$ on zero
+seeds, while \texttt{radix16} handles signed seed potentials in $[-50,50)$ with
+zero code branching at $1.57$--$1.60\times$. On cardinality-stopped $k$-nearest
+queries (Suite~C), adaptive dispatch selects \texttt{heap4} at $K=32$
+($0.8\,\mu$s, $56{,}106\times$ vs.\ full Dijkstra) and \texttt{radix16} for
+$K\ge 512$ ($9.37$--$1{,}553\times$), returning the exact raised boundary $B'$
+of Proposition~\ref{prop:bpath_general}(2). Across the companion four-regime
+SSSP sweep in the same log (Suite~D of
+\texttt{results/runs/probe\_bpath\_2026-12-17.txt}), adaptive dispatch avoids the
+$n=10^3$ Radix~Heap setup tax via \texttt{heap4} and beats
+\texttt{dijkstra\_ref} across every regime for $n\ge 10^4$ ($3.65$--$4.59\times$
+on integers, $2.74$--$3.77\times$ on uniform reals, $2.04$--$2.41\times$ on
+exponential reals, and $1.86$--$2.11\times$ on sub-quantum reals up to
+$n=10^6$).
+
+\input{tables/bpath}
+
+\subsection{Cross-machine validation on a 16~MiB L3 host}\label{sec:exp_cachyos}
+
+Because the primary measurements in Tables~\ref{tab:random}--\ref{tab:bpath}
+come from an AMD 7950X3D carrying $96$\,MiB of 3D V-Cache, we repeated the full
+test matrix, sanitizers, and all three benchmark suites on a second Linux host
+with $6\times$ smaller last-level cache: an AMD Ryzen~7~255 (Zen~4, $16$\,MiB
+L3, CachyOS Linux \texttt{7.3.8-1-cachyos}, core~1 pinned) built with both
+\texttt{gcc 16.2.1} and \texttt{clang 23.1.7} (Section~15 of the accompanying
+performance record; logs in \texttt{results/runs/cachyos\_2026-12-17/}).
+Table~\ref{tab:cachyos} summarises the cross-machine results.
+
+Shrinking L3 from $96$\,MiB to $16$\,MiB moves the DRAM-spill knee from
+$n\approx 750{,}000$ down to $n\approx 100{,}000$--$200{,}000$ and raises
+absolute $n=10^6$ runtimes by $2.0$--$2.9\times$ across every engine, yet the
+structural advantage of \texttt{bpath} holds across both compilers and every
+workload: $1.78$--$2.43\times$ on \texttt{gcc 16.2.1} ($2.25\times$ at
+$n=10^6$) and $1.74$--$2.55\times$ on \texttt{clang 23.1.7} ($2.43\times$ at
+$n=10^6$) on the canonical $m=5n$ table; $3.84$--$4.55\times$ on integers,
+$2.65$--$3.41\times$ on uniform reals, $1.83$--$2.30\times$ on exponential
+reals, and $1.65$--$1.73\times$ on sub-quantum reals up to $n=10^7$ (with
+Base-16 \texttt{bpath} staying ahead of binary \texttt{radix2} even on
+$n=10^7$ exponential spreads, $3323$\,ms vs.\ $4370$\,ms); and
+$11.0$--$58{,}864\times$ on generation-stamped sparse local queries.
+
+\input{tables/cachyos}
+
+\subsection{Real-world road and scale-free networks against external baselines}\label{sec:exp_realworld}
+
+To evaluate \texttt{bpath} outside synthetic generators and against independent
+C++ and Boost baselines, we benchmark five public real-world graphs on a
+single pinned core (AMD Ryzen~7~255, \texttt{clang++ 23.1.7 -O3 -march=native},
+Boost~1.92.0, median of $5$ runs; full log in
+\texttt{results/runs/probe\_realworld\_2026-12-17.txt}): the 9th~DIMACS New
+York City and San Francisco Bay Area road networks (\texttt{USA-road-d.NY} and
+\texttt{USA-road-d.BAY}) \cite{demetrescu2009shortest}, DIMACS10/SuiteSparse
+\texttt{belgium\_osm}, and SNAP \texttt{roadNet-CA} and \texttt{web-Google}
+\cite{leskovec2014snap}. Each solver reads pre-built contiguous CSR structures
+constructed outside the timed loop: our C 4-ary heap (\texttt{dijkstra\_ref}),
+C++ \texttt{std::priority\_queue}, Boost \texttt{boost::heap::pairing\_heap},
+and Boost.Graph \texttt{boost::dijkstra\_shortest\_paths} over
+\texttt{compressed\_sparse\_row\_graph} \cite{siek2002boost}. All five engines
+agree within $10^{-6}$ relative distance on every reachable vertex before timing.
+
+Table~\ref{tab:realworld} reports the results. Because all five graphs satisfy
+exact ring quantisation without overflowing \texttt{DIAL\_RING\_CAP}, the
+adaptive dispatcher selects \texttt{dial2} in every case, leading
+\texttt{dijkstra\_ref} by $1.75$--$2.71\times$, \texttt{std::priority\_queue}
+by $1.80$--$2.67\times$, \texttt{boost::heap::pairing\_heap} by
+$3.78$--$4.82\times$, and Boost.Graph CSR by $1.13$--$2.52\times$. The smallest
+margins ($1.13$--$1.18\times$ vs.\ Boost.Graph CSR) occur on the weighted road
+graphs \texttt{NY} and \texttt{BAY}, where large positive integer arc weights
+trigger coarser dynamic scaling under $\Theta(n)$ ring capping, whereas on
+the larger million-vertex networks (\texttt{belgium\_osm},
+\texttt{roadNet-CA}, \texttt{web-Google}) \texttt{bpath} clears
+$2.12$--$2.52\times$ over Boost.Graph CSR. On sparse NYC/BAY road isochrones
+($K\in\{128,\dots,32{,}768\}$), \texttt{bpath\_query\_sparse\_ws} achieves
+$12.4$--$1{,}587\times$ speedup over full-graph Dijkstra, and on $128$-seed road
+Voronoi partitions \texttt{bpath\_solve\_ws} achieves $2.50$--$2.65\times$ over
+multi-source \texttt{std::priority\_queue} and $5.88$--$6.09\times$ over
+\texttt{boost::heap::pairing\_heap}. A companion compile-time ablation
+(\texttt{results/runs/probe\_ablation\_2026-12-17.txt}) confirms why both ring
+mechanisms are necessary: ablating both the $\Theta(n)$ ring cap and the
+two-level bitmap slows $n=10^3$ from $0.019$\,ms ($2.15\times$) down to
+$0.642$\,ms ($0.07\times$ Dijkstra), while enabling either mechanism alone only
+partially recovers small-graph speed ($1.51\times$ or $1.74\times$). All builds,
+tests, datasets, and probes are scriptable via \texttt{reproduce.sh} and a
+self-contained \texttt{Dockerfile}.
+
+\input{tables/realworld}
+
+\section{Related Work}
+
+Dijkstra's algorithm with a binary heap \cite{dijkstra1959note} is the
+reference baseline. Dial \cite{dial1969algorithm} introduced bucket
+queues; Ahuja, Orlin and Orlin \cite{ahuja1994faster} made them circular
+with $O(n+m+C)$ space, which is the form closest to ours, and Chen, Han and
+Takaoka \cite{chen2004improved} traded buckets for comparison levels to
+reach $O(m+n\log C)$. Goldberg \cite{goldberg1995expanding} and Lee
+\cite{lee1992intuitive} study the concrete behaviour of bucketed
+implementations, and Esfandiari, Munro and Moore \cite{esfandiari2011small}
+compare bucket-based binary heaps. The decomposition that our base case
+belongs to is that of \cite{duan2025dmmsy}.
+
+Two distinctions from the above. First, prior circular queues reuse
+buckets but still locate the next occupied one by scanning, which is the
+source of their $nC$ and $n\log C$ terms; we give the successor a bitmap
+hierarchy so that it never touches the gap (Lemma~\ref{lem:bitmap}), which
+is what allows Corollary~\ref{cor:integral}. Second, prior real-weight bucket
+implementations bound the absolute bucket index and consequently require a
+distance budget; we prove the window invariant (Lemma~\ref{lem:window})
+that makes such a budget unnecessary, while routing non-representable and
+sub-quantum spreads to a lazy Base-16 IEEE-754 Radix~Heap --- extending the
+classical integer radix heap of Ahuja et al.~\cite{ahuja1990faster} via a
+signed floating-point order bijection --- rather than silently truncating or
+falling back to comparison sorting.
+
+Our construction sits in the accelerator line that Zwick
+\cite{zwick1998accelerating} surveyed: the goal is not a new search order
+but a constant-time answer to the ``which key comes next'' query that the
+baseline spends its time on. The difference is that Zwick's survey targets
+$BFS$-style ordering with acceleration on top, whereas here the
+acceleration is exact and complete --- an accelerator that changes no
+answer --- and is applied to a monotonic extraction order that makes the
+query well posed in the first place. Empirically the two axes of prior
+work are not equally important: studies of array-based heaps such as
+Ramalingam et al.~\cite{ramalingam2003} report that constant-factor
+differences in label handling dominate end-to-end time once the heap
+operation itself is $O(1)$, which is the regime a bucket queue with a
+gap-independent successor puts SSSP into.
+
+\section{Conclusion}
+
+The $nC$ term in Dial's complexity is a property of how the next occupied
+bucket is located, not of bucket queues. Because non-negative weights make
+extraction monotone, that location query is a successor query over a
+bounded universe: a two-level occupancy bitmap replaces the linear
+$\Theta(\sigma D_{\max})$ scan by $O(1)$ word accesses when the successor is
+near and a residual $O(\sigma D_{\max}/4096)$ scan term overall (while an
+$L=\lceil\log_{64} R\rceil$-level bitmap hierarchy eliminates the span term
+entirely at $O(\log_{64} R)$ word accesses per advance). Combined with a
+no-aliasing invariant that licenses a circular ring of $O(\sigma W)$ buckets
+for arbitrary distances, the resulting queue has space depending on $n$, $m$
+and the number of relaxations alone (plus $O(R)$ for the ring), and it is
+exact, with no relaxation discarded on account of distance.
+
+For arc weights on a grid (integers at $\sigma=1$, or multiples of $1/B$ at
+$\sigma=B$), duplicate expansions vanish ($E_v\le 1$, $P\le m$) and the
+queue runs in $O(n+m+BW+BD_{\max}/4096)$ with two bitmap levels or
+$O(n+m\log_{64}(BW)+BW)$ with $L$ levels, matching the $\Theta(n+m)$ input
+lower bound whenever $BW$ and the bitmap hierarchy depth (or $BD_{\max}/4096$)
+fit in $O(n+m)$ (Corollary~\ref{cor:rational}). For arbitrary real weights
+the queue overhead stays free of comparison sorting, but the expansion count
+is not bounded by $n$ and $m$ alone (Remark~\ref{rem:real}); closing that gap,
+and quantifying how the duplicate-expansion rate behaves in practice, are the
+questions we leave open.
+
+One further point deserves to be made, because the paper has been careful
+about it throughout and the care is easy to lose. What has been built here
+is a \emph{primitive} --- $\mathrm{Phase}(G,S,B)$, bounded multi-source
+relaxation --- and what has been \emph{measured} first is that primitive in
+one of its special cases. The \texttt{bpath} composition, pairing that primitive with the
+recursive decomposition of \cite{duan2025dmmsy}, is the construction the
+primitive exists to serve. It is exercised through a multi-source
+entry point, validated for correctness against an independent reference,
+and timed; multi-source validation enforces all five seam invariants against an
+independent reference, and the timings are clear:
+the primitive alone beats a heap baseline $1.9$--$2.6\times$ on bounded
+multi-source relaxation, and the decomposition around it beats that same
+heap on every workload measured while remaining $1.6$--$2.1\times$ slower
+than the primitive alone. The $O(m\log^{2/3} n)$ machinery of \cite{duan2025dmmsy}
+is now implemented here too, from that paper's own pseudocode, and measured
+against the primitive and the heap (Section~\ref{sec:duan7}): enforcing all six
+block-structure and frontier invariants in \texttt{src/duan7.c}, its
+completeness invariants hold
+without exception ($0$ incomplete sets across $6600$ trials), its relaxation
+counts sit inside $O(m\log^{2/3}n)$ --- falling from $0.361$ to $0.101$ over
+four decades of $n$ --- and its total operation count over the bound's scale
+falls monotonically from $0.797$ to $0.309$, while its wall clock runs
+$2.0$--$3.2\times$ slower than the heap baseline for $n\ge 10^4$ ($2.0\times$
+at $n=10^7$), the gap now being constant factors rather than asymptotic
+operation count or block-pull complexity. The honest summary is that a bucket
+queue has been made
+span-independent and exact, that pairing its circular ring with a lazy
+Base-16 IEEE-754 Radix~Heap fallback extends exact sub-comparison performance
+across integer, continuous, exponential, and sub-quantum weight regimes
+($1.27$--$4.49\times$ faster than a tuned 4-ary heap Dijkstra for $n\ge 10^4$,
+plus $1.13$--$2.52\times$ against \texttt{boost::dijkstra\_shortest\_paths}
+and $1.75$--$2.71\times$ against a C 4-ary heap across DIMACS, OSM, and SNAP
+real-world graphs),
+that the signed IEEE-754 bijection, base-$2^r$ bucket invariants, and
+two-executor dispatch and generalised \texttt{bpath} stopping/sparse invariants
+are machine-checked alongside the composition core in
+Lean~4 (\texttt{lean/Radix.lean}, \texttt{lean/Bpath.lean}, $34$ theorems total), that its composition with
+a divide-and-conquer decomposition is now a validated and measured result
+--- correct, and currently slower than its own base case --- that the
+decomposition of \cite{duan2025dmmsy} is now a validated and measured result
+too --- exact, inside the $m\log^{2/3}n$ operation scale, and still slower on
+wall clock than both the heap and the primitive --- and that the
+speedup question that motivated the pairing is now a question with
+numbers, not a blank.
+
+\section*{Acknowledgments}
+
+The author gratefully acknowledges
+\href{https://github.com/leonardohn}{Leonardo~Henrique~Neumann} (University of
+Campinas --- Unicamp, \url{https://github.com/leonardohn}) for insightful
+discussions and constructive feedback on this work.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

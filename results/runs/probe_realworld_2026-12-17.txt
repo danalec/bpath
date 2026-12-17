@@ -1,0 +1,39 @@
+# Host: Linux 7.3.8-1-cachyos x86_64
+# CPU: AMD Ryzen 7 255 w/ Radeon 780M Graphics
+# C Compiler: clang version 23.1.7
+# C++ Compiler: clang version 23.1.7
+# Boost: boost-libs 1.92.0-2.1 boost 1.92.0-2.1 
+# Date: 2026-12-17
+# Pinned: taskset -c 1
+
+# probe_external (bpath vs C dijkstra_ref vs C++ std::priority_queue vs boost::pairing_heap vs boost::dijkstra_shortest_paths)
+# reps=5 data_dir=build/datasets
+
+graph                    n          m      reach       exec  bpath_ms   dij4_ms  stdpq_ms  bheap_ms    bgl_ms  vs_dij4   vs_bgl
+USA-road-d.NY       264346     733846     264346      dial2    23.434    41.706    43.529    96.490    27.536    1.78x    1.18x
+USA-road-d.BAY      321270     800172     321270      dial2    28.570    50.062    51.362   113.671    32.244    1.75x    1.13x
+belgium_osm        1441295    3099940    1441295      dial2    88.743   227.936   236.329   405.044   187.965    2.57x    2.12x
+roadNet-CA         1965206    5533214    1957027      dial2   118.858   321.799   317.120   573.283   258.114    2.71x    2.17x
+web-Google          875713    5105039     600493      dial2    68.232   162.411   132.549   258.132   171.775    2.38x    2.52x
+
+## Non-SSSP Sparse Isochrones on USA-road-d.NY (n=264346, m=733846)
+target_k      settled   sparse_ms dij_full_ms     speedup       exec  verified
+128               128      0.0193      30.647     1587.4x      dial2     exact
+1024             1024      0.1074      31.013      288.7x      dial2     exact
+8192             8192      0.6898      30.941       44.9x      dial2     exact
+32768           32768      2.4950      30.979       12.4x      dial2     exact
+
+## Multi-Source Voronoi (|S|=128) on USA-road-d.NY
+|S|             bpath_ms   std_pq_ms    bheap_ms     vs_pq  vs_bheap
+128               16.672      44.146     101.498     2.65x     6.09x
+
+## Non-SSSP Sparse Isochrones on USA-road-d.BAY (n=321270, m=800172)
+target_k      settled   sparse_ms dij_full_ms     speedup       exec  verified
+128               128      0.0259      36.686     1418.7x      dial2     exact
+1024             1024      0.1568      36.442      232.4x      dial2     exact
+8192             8192      0.7977      36.939       46.3x      dial2     exact
+32768           32768      2.5797      36.021       14.0x      dial2     exact
+
+## Multi-Source Voronoi (|S|=128) on USA-road-d.BAY
+|S|             bpath_ms   std_pq_ms    bheap_ms     vs_pq  vs_bheap
+128               19.708      49.236     115.822     2.50x     5.88x
