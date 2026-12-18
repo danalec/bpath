@@ -1605,6 +1605,23 @@ that the next attempt does not repeat them.
    complete, and the port cannot claim that: the labels in `W` are the
    over-estimates `FindPivots`' rounds wrote.
 
+> **Update (13 December 2026):** All six port defects behind the October 2026
+> completeness gap in `src/duan7.c` were subsequently isolated and closed (full
+> root-cause breakdown in `docs/THEORY_AUDIT.md` §15): inverted sign checks in
+> `d7_ds_batch_prepend`, parent-pointer clearing that collapsed forest `F` in
+> `d7_find_pivots`, mid-block truncation in `d7_ds_pull`, tracking `minb`
+> instead of `last_b` in `d7_bmssp`, base-case tie-push / $(k+1)$-st unsetting
+> in `d7_base_case`, and a 64-bit shift guard in `d7_run`. With those fixes,
+> `incomplete_u / incomplete_base / incomplete_seeds` drops to **`0 / 0 / 0`**
+> across all six weight regimes (`120` gate trials in both bucket and heap base
+> modes and all `6 600` full-sweep trials in
+> `results/runs/probe_duan7_complete_2026-12-13.txt`; `duan7_completeness` now
+> enforces `--max-incomplete 0`), and `ops / (m log^{2/3} n)` drops
+> monotonically from `0.797` to `0.309` across $n = 10^3 \dots 10^7$ while
+> wall-clock time at $n = 10^7$ reaches `8.88 s` (**2.0× slower** than 4-ary
+> heap `4.35 s`, and **6.4× slower** than `bpath` `1.38 s`;
+> `results/runs/probe_duan7_2026-12-13.txt`).
+
 ---
 
 ## 14. Base-16 IEEE-754 Radix Heap fallback and zero-copy single-phase path (14 December 2026)
@@ -1779,3 +1796,70 @@ uniform `[0, 100)`, `m = 5n` random graphs (`clang 23.1.7`, median of 5 runs):
 | 100,000 | 10.459 (`1.87×`) | 9.619 (`1.98×`) | 16.270 (`2.13×`) | **8.571** / 18.534 (**2.16×**) |
 | 500,000 | 74.163 (`2.47×`) | 79.418 (`2.36×`) | 77.732 (`2.49×`) | **73.248** / 208.732 (**2.85×**) |
 | 1,000,000 | 202.711 (`2.41×`) | 202.641 (`2.46×`) | 207.597 (`2.40×`) | **271.228** / 661.575 (**2.44×**) |
+
+---
+
+## 17. v0.2 Microarchitecture, Goal-Directed ALT/Bi-ALT, Road Routing, and 8 B/arc Compact Mode (18 December 2026)
+
+Source: `results/runs/probe_v02_cachyos_2026-12-18.txt` (`tools/probe_v02.c`),
+measured on the 16 MiB L3 CachyOS host (AMD Ryzen 7 255, Linux
+`7.3.8-1-cachyos`, `clang 23.1.7 -O3 -march=native -flto -fuse-ld=lld`, core 1
+pinned via `taskset -c 1`). Auto-detected runtime SIMD kernel via
+`CPUID + OSXSAVE + XGETBV(0)`: `avx512` (`AVX2 = 1`, `AVX512 = 1`).
+
+### 17.1 Runtime SIMD kernel scaling & lean Dial2 / Radix16 base solvers
+
+Reengineering `BPATH_EXEC_DIAL2` (removing `bucket_q`, sizing `bucket_head` and
+`occ0` lazily to `next_pow2(ceil(max_w * scale) + 2)` with 64-bit SWAR push
+nodes, and adding a pure-`uint32_t` + `8 B/arc` SWAR `nbr_vw` fast path with
+vectorized `u32 -> double` write-out) and `BPATH_EXEC_RADIX16` (flat 4-word
+`uint64_t occ[4]` bitmap, direct-bit positive IEEE-754 keys, 2/4-way MLP,
+`O(1)` single-seed validation, and AVX-512VL 4-wide `_mm256_lzcnt_epi64`
+re-bucketing):
+
+| Workload (`probe_v02`) | *n* | Exec | `scalar` (ms) | `simd128` (ms) | `avx2` (ms) | `avx512` (ms) | `auto` (ms) | `r16` (ms) | Sparse isochrone |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| Road Grid 250K (`int [1..100]`) | 250,000 | `dial2` | 32.12 | 20.10 | 15.48 | **14.98** | 18.62 | 32.96 | `0.039` ms (`2,001` settled) |
+| Road Grid 250K (`unif [0,100)`) | 250,000 | `radix16` | 37.51 | 37.52 | 40.07 | 40.51 | 43.09 | **33.34** | `0.086` ms (`1,805` settled) |
+| Road Grid 250K (`float 10^6` span) | 250,000 | `radix16` | 44.74 | 47.10 | 42.43 | **40.68** | 41.59 | 45.56 | `0.010` ms (`271` settled) |
+| Road Grid 500K (`int [1..100]`) | 500,000 | `dial2` | 53.25 | 39.74 | 26.30 | **25.59** | 28.47 | 38.69 | `0.029` ms (`1,826` settled) |
+| Road Grid 500K (`unif [0,100)`) | 500,000 | `radix16` | 59.58 | **54.63** | 59.07 | 56.12 | 57.15 | 61.84 | `0.053` ms (`1,933` settled) |
+| Road Grid 500K (`float 10^6` span) | 500,000 | `radix16` | 63.02 | 67.95 | 67.10 | 64.63 | 70.24 | **58.93** | `0.001` ms (`64` settled) |
+| Random 200K `m = 1M` (`int [1..100]`) | 200,000 | `dial2` | 19.12 | 17.44 | 15.65 | 14.41 | **12.08** | 21.61 | `0.001` ms (`69` settled) |
+| Random 200K `m = 1M` (`unif [0,100)`) | 200,000 | `radix16` | **27.64** | 29.69 | 28.37 | 31.53 | 31.16 | 29.13 | `0.002` ms (`88` settled) |
+| Random 500K `m = 2.5M` (`int [1..100]`) | 500,000 | `dial2` | 92.88 | 61.61 | 59.59 | **53.94** | 56.66 | 68.24 | `0.000` ms (`20` settled) |
+| Random 500K `m = 2.5M` (`unif [0,100)`) | 500,000 | `radix16` | 101.51 | 101.88 | 97.56 | **91.70** | 105.59 | 102.15 | `0.002` ms (`57` settled) |
+
+On the 500K integer road grid, sublinear generational `Dial2 u32` point-to-point
+search (`bpath_shortest_path_ws`, 50-hop urban query, `dist = 1338.0`,
+`51` vertices) finishes in **`0.048` ms**.
+
+### 17.2 Goal-directed ALT/Bi-ALT, 8 B/arc compact mode, and real-world road routing
+
+Measured on the `500,000`-vertex (`1000×500`, `~2,000,000`-arc) road grid in the
+same `results/runs/probe_v02_cachyos_2026-12-18.txt` run:
+
+- **Goal-directed P2P (`bpath_landmarks` with $k = 16$ peripheral landmarks,
+  zero-`malloc` stack query buffers)**:
+  - *Interior Corridor* `(350,250 -> 650,250)` (`dist = 10,122`): unidirectional
+    `13.16` ms, bidirectional `Dial2 u32` `6.86` ms, unidirectional **`ALT(16)`
+    `0.472` ms** (**27.9×** vs. unidirectional), symmetric Goldberg-Harrelson
+    **`Bi-ALT(16)` `0.543` ms**.
+  - *Full-Diagonal* `(0 -> 499,999)` (`dist = 36,609`): unidirectional
+    `32.57` ms, bidirectional `37.71` ms, **`ALT(16)` `0.116` ms** (**280.7×**
+    vs. unidirectional), **`Bi-ALT(16)` `0.142` ms**.
+- **Continental `8 B/arc` `float32` compact mode (`bpath_compact_graph`)**:
+  - Graph RAM drops from `32.38` MiB (`CSRGraph`) to **`17.14` MiB (-47.1%)**.
+  - Full SSSP: `25.82` ms on `int [1..100]` (vs. `24.92` ms `f64`), and
+    **`41.17` ms on `unif [0, 100)` `float32`** (vs. `60.03` ms `f64` — **1.46×
+    faster** at half the memory footprint).
+  - Sublinear sparse queries: `bpath_driving_distance_compact` (`1,826` settled)
+    in **`0.020` ms**; `bpath_shortest_path_compact` (`0 -> 499,999`) in
+    **`30.44` ms**.
+- **Real-world urban 50-hop routing (`Radix16`)**:
+  - Periodic 24-hour piecewise-linear FIFO time-dependent P2P
+    (`bpath_shortest_path_time_dependent_ws`, validated `slope >= -1.0` across
+    interior and wrap-around): **`0.202` ms**.
+  - Arc-state turn-restricted P2P (`bpath_shortest_path_with_turns_ws` with
+    4096-bit L1 `(u, v)` approach filter `uv_filter[64]`, zero line-graph
+    expansion): **`0.579` ms**.

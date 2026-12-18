@@ -66,9 +66,9 @@ function Find-VcVars {
 # the decomposition landed. Without dmmsy_bound.c the benchmark does not link
 # (it calls ssp_dmssy); without duan7.c a source that no sanitizer ever sees
 # is a source nothing has checked.
-$srcs = @('src\common.c', 'src\dijkstra.c', 'src\dmmsy_opt.c', 'src\dmmsy_res.c', 'src\dmmsy_bound.c', 'src\bpath_dial.c', 'src\duan7.c', 'src\bpath.c', 'src\workspace.c', 'src\benchmark.c')
+$srcs = @('src\common.c', 'src\dijkstra.c', 'src\dmmsy_opt.c', 'src\dmmsy_res.c', 'src\dmmsy_bound.c', 'src\bpath_dial.c', 'src\duan7.c', 'src\bpath.c', 'src\bpath_astar.c', 'src\bpath_routing.c', 'src\bpath_compact.c', 'src\workspace.c', 'src\benchmark.c')
 # Everything except the driver, for targets that bring their own main().
-$libSrcs = @('src\common.c', 'src\dijkstra.c', 'src\dmmsy_opt.c', 'src\dmmsy_res.c', 'src\dmmsy_bound.c', 'src\bpath_dial.c', 'src\duan7.c', 'src\bpath.c', 'src\workspace.c')
+$libSrcs = @('src\common.c', 'src\dijkstra.c', 'src\dmmsy_opt.c', 'src\dmmsy_res.c', 'src\dmmsy_bound.c', 'src\bpath_dial.c', 'src\duan7.c', 'src\bpath.c', 'src\bpath_astar.c', 'src\bpath_routing.c', 'src\bpath_compact.c', 'src\workspace.c')
 $dialTest = 'dial\tests\test_dial.c'
 $fail = 0
 $outdir = 'build\san'

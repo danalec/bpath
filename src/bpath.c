@@ -1,276 +1,681 @@
 // bpath.c -- Generalized Bounded Multi-Source Shortest Paths (bpath).
 //
 // Unifies four exact monotone priority-queue executors behind one contract:
-//   * BPATH_EXEC_HEAP4   : 4-ary comparison heap (small n / tiny K)
-//   * BPATH_EXEC_DIAL2   : two-level occupancy-bitmap circular ring
-//   * BPATH_EXEC_RADIX16 : Base-16 IEEE-754 monotone Radix Heap (in-place
-//                          single-pass compaction + bulk r_b0 ties)
+//   * BPATH_EXEC_HEAP4   : 4-ary comparison heap (SIMD / SWAR tournament)
+//   * BPATH_EXEC_DIAL2   : bucket_q-less 3-level occupancy-bitmap circular ring
+//                          with 64-bit SWAR free-list arena and pure-u32 +
+//                          8 B/arc nbr_vw integer fast path
+//   * BPATH_EXEC_RADIX16 : Base-16 IEEE-754 monotone Radix Heap (4-word SWAR
+//                          occ[4], direct-bit positive keys, 2/4-way MLP,
+//                          bulk tie memcpy, AVX-512VL 4-wide re-bucketing)
 //   * BPATH_EXEC_RADIX2  : Base-2 IEEE-754 monotone Radix Heap (65 L1-hot
 //                          buckets for extreme exponential weight spreads)
 //
-// Both dense zero-copy output (bpath_solve_ws) and O(|E_B| + |V_B|) sublinear
-// generation-stamped sparse output (bpath_query_sparse_ws) share the same
-// specialized core so there is no drift between modes.
+// Runtime CPUID + OSXSAVE + XGETBV(0) detection (cached in an atomic) selects
+// whole-solver monomorphized kernels:
+//   AVX-512VL (F+CD+DQ+VL) + BMI1/2 -> AVX2 + BMI1/2 -> SSE2/NEON -> SWAR.
 
-#include "../include/bpath.h"
-#include "dmmsy_internal.h"
+#include "bpath_internal.h"
 
-#include <assert.h>
-#include <math.h>
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
+#if BPATH_HAVE_X86_SIMD
+#if defined(_MSC_VER)
+#include <immintrin.h>
+#include <intrin.h>
+#else
+#include <cpuid.h>
+#include <immintrin.h>
+#endif
+#elif BPATH_HAVE_NEON
+#include <arm_neon.h>
+#endif
 
-#define BP_DIAL_SCALE_DEFAULT 1000.0
-#define BP_DIAL_RING_CAP (1u << 20)
-#define BP_DIAL_MIN_RING 64u
-#define BP_SMALL_N_CUTOFF 2048u
-#define BP_SMALL_K_CUTOFF 64u
-#define BP_RADIX2_N_CUTOFF 2000000u
+// ---- Runtime SIMD detection (CPUID + OSXSAVE + XGETBV(0), atomic-cached) --
 
-typedef struct {
-  node_t node;
-  node_t next;
-} BPathDialNode;
+#define BP_TIER_UNINIT 0xFFu
 
-typedef struct {
-  node_t v;
-  uint64_t q;
-} BPathSeedEnt;
+#if defined(_MSC_VER)
+static volatile long g_bp_detected_tier = (long)BP_TIER_UNINIT;
+#else
+static uint8_t g_bp_detected_tier = BP_TIER_UNINIT;
+#endif
 
-typedef struct {
-  uint64_t key;
-  node_t v;
-} BPathRadixEnt;
+#if BPATH_HAVE_X86_SIMD && !defined(_MSC_VER)
+static uint64_t bp_xgetbv0(void) {
+  uint32_t eax = 0;
+  uint32_t edx = 0;
+  __asm__ __volatile__(".byte 0x0f, 0x01, 0xd0"
+                       : "=a"(eax), "=d"(edx)
+                       : "c"(0u));
+  return ((uint64_t)edx << 32) | (uint64_t)eax;
+}
+#endif
 
-typedef struct {
-  BPathRadixEnt *e;
-  node_t len;
-  node_t cap;
-} BPathRadixBkt;
+static BPATH_COLD_NOINLINE uint8_t bp_detect_tier_slow(void) {
+  uint8_t tier = BPATH_K_SWAR_PIPE;
+#if BPATH_HAVE_X86_SIMD
+  tier = BPATH_K_SIMD128;
+#if BPATH_HAVE_X86_TARGET_ATTR
+  {
+    unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
+    __cpuid(0, eax, ebx, ecx, edx);
+    unsigned int max_leaf = eax;
+    __cpuid(1, eax, ebx, ecx, edx);
+    int osxsave = (ecx & (1u << 27)) != 0u;
+    int avx_bit = (ecx & (1u << 28)) != 0u;
+    if (max_leaf >= 7u && osxsave && avx_bit) {
+      uint64_t xcr0 = bp_xgetbv0();
+      int os_ymm = (xcr0 & 0x06ull) == 0x06ull;
+      int os_zmm = (xcr0 & 0xE6ull) == 0xE6ull;
+      unsigned int ext_eax = 0, ext_ebx = 0, ext_ecx = 0, ext_edx = 0;
+      __cpuid(0x80000000u, ext_eax, ext_ebx, ext_ecx, ext_edx);
+      int has_lzcnt = 0;
+      if (ext_eax >= 0x80000001u) {
+        __cpuid(0x80000001u, ext_eax, ext_ebx, ext_ecx, ext_edx);
+        has_lzcnt = (ext_ecx & (1u << 5)) != 0u;
+      }
+      __cpuid_count(7, 0, eax, ebx, ecx, edx);
+      int has_avx2_bmi = os_ymm && has_lzcnt && ((ebx & (1u << 3)) != 0u) &&
+                         ((ebx & (1u << 5)) != 0u) && ((ebx & (1u << 8)) != 0u);
+      int has_avx512 = has_avx2_bmi && os_zmm && ((ebx & (1u << 16)) != 0u) &&
+                       ((ebx & (1u << 17)) != 0u) &&
+                       ((ebx & (1u << 28)) != 0u) && ((ebx & (1u << 31)) != 0u);
+      if (has_avx512)
+        tier = BPATH_K_AVX512;
+      else if (has_avx2_bmi)
+        tier = BPATH_K_AVX2;
+    }
+  }
+#endif
+#elif BPATH_HAVE_NEON
+  tier = BPATH_K_SIMD128;
+#endif
 
-typedef struct {
-  // 8-byte aligned pointers, 64-bit masks/keys, and doubles first to minimize
-  // struct padding (verified by clang-analyzer-optin.performance.Padding).
-  uint32_t *seed_stamp;
-  uint32_t *tgt_stamp;
-  uint32_t *sp_stamp;
-  weight_t *sp_d;
-  node_t *sp_pr;
-  node_t *sp_root;
-  weight_t *h_d;
-  node_t *h_v;
-  node_t *bucket_head;
-  uint64_t *bucket_q;
-  uint64_t *occ0;
-  uint64_t *occ1;
-  BPathDialNode *pushes;
-  uint64_t cur_q;
-  BPathSeedEnt *seed_buf;
-  uint64_t r16_last;
-  uint64_t r2_nonempty;
-  uint64_t r2_last;
-  const Edge *mw_edges;
-  uint64_t mw_mean_bits;
-  weight_t max_w;
-  weight_t min_pos_w;
-  uint64_t scale;
-  weight_t *minw;
+#if defined(_MSC_VER)
+  _InterlockedExchange(&g_bp_detected_tier, (long)tier);
+#elif defined(__GNUC__) || defined(__clang__)
+  __atomic_store_n(&g_bp_detected_tier, tier, __ATOMIC_RELAXED);
+#else
+  g_bp_detected_tier = tier;
+#endif
+  return tier;
+}
 
-  BPathRadixBkt r16_b0;
-  BPathRadixBkt r2_bkt[65];
-  BPathRadixBkt r16_bkt[256];
+uint8_t bpath_max_supported_tier(void) {
+#if defined(_MSC_VER)
+  long t = _InterlockedOr(&g_bp_detected_tier, 0);
+  if ((uint32_t)t != BP_TIER_UNINIT)
+    return (uint8_t)t;
+  return bp_detect_tier_slow();
+#elif defined(__GNUC__) || defined(__clang__)
+  uint8_t t = __atomic_load_n(&g_bp_detected_tier, __ATOMIC_RELAXED);
+  if (t != BP_TIER_UNINIT)
+    return t;
+  return bp_detect_tier_slow();
+#else
+  if (g_bp_detected_tier != BP_TIER_UNINIT)
+    return g_bp_detected_tier;
+  return bp_detect_tier_slow();
+#endif
+}
 
-  // 4-byte fields.
-  node_t cap_n;
-  node_t cap_m;
-  uint32_t seed_gen;
-  uint32_t tgt_gen;
-  uint32_t sp_gen;
-  node_t h_cap;
-  node_t push_cap;
-  node_t push_cnt;
-  node_t free_head;
-  node_t live;
-  node_t ring_size;
-  node_t ring_mask;
-  node_t occ0_words;
-  node_t occ1_words;
-  node_t seed_cap;
-  node_t mw_m;
-  int all_int;
-  node_t prep_ring_size;
-  int ring_ok;
-  int minw_valid;
+uint8_t bpath_detected_kernel(void) {
+  return bpath_max_supported_tier();
+}
 
-  // 2-byte fields.
-  uint16_t r16_gmask;
-  uint16_t r16_dmask[16];
-} BPathWS;
+int bpath_kernel_is_supported(uint8_t kernel) {
+  if (kernel <= BPATH_K_SWAR_PIPE)
+    return 1;
+  return kernel <= bpath_max_supported_tier();
+}
+
+const char *bpath_kernel_str(uint8_t kernel) {
+  switch (kernel) {
+  case BPATH_K_SCALAR:
+    return "scalar";
+  case BPATH_K_SWAR:
+    return "swar";
+  case BPATH_K_SWAR_PIPE:
+    return "swar-pipe";
+  case BPATH_K_SIMD128:
+    return "simd128";
+  case BPATH_K_AVX2:
+    return "avx2";
+  case BPATH_K_AVX512:
+    return "avx512";
+  default:
+    return "unknown";
+  }
+}
+
+static uint8_t bp_resolve_kernel(uint32_t flags) {
+  uint8_t max_t = bpath_max_supported_tier();
+  if (flags & BPATH_KERNEL_SCALAR)
+    return BPATH_K_SCALAR;
+  if (flags & BPATH_KERNEL_SWAR)
+    return BPATH_K_SWAR;
+  if (flags & BPATH_KERNEL_SWAR_PIPE)
+    return BPATH_K_SWAR_PIPE;
+  if (flags & BPATH_KERNEL_SIMD128)
+    return (BPATH_K_SIMD128 < max_t) ? BPATH_K_SIMD128 : max_t;
+  if (flags & BPATH_KERNEL_AVX2)
+    return (BPATH_K_AVX2 < max_t) ? BPATH_K_AVX2 : max_t;
+  if (flags & BPATH_KERNEL_AVX512)
+    return max_t;
+  return max_t;
+}
+
+// ---- Shared workspace & queue lifecycle -----------------------------------
+
+uint32_t bpath_gen_next(BPathGenStamp *gs, node_t n) {
+  if (gs->cap < n) {
+    free(gs->stamp);
+    gs->stamp = (uint32_t *)xcalloc((size_t)(n ? n : 1u), sizeof(uint32_t));
+    gs->cap = n ? n : 1u;
+    gs->gen = 0u;
+  }
+  gs->gen++;
+  if (gs->gen == 0u) {
+    memset(gs->stamp, 0, sizeof(uint32_t) * (size_t)gs->cap);
+    gs->gen = 1u;
+  }
+  return gs->gen;
+}
+
+uint32_t bpath_sparse_next(BPathSparseBuf *sb, node_t n) {
+  if (sb->cap < n) {
+    node_t alloc_n = n ? n : 1u;
+    free(sb->stamp);
+    free(sb->d);
+    free(sb->pr);
+    free(sb->root);
+    sb->stamp = (uint32_t *)xcalloc((size_t)alloc_n, sizeof(uint32_t));
+    sb->d = (weight_t *)xmalloc(sizeof(weight_t) * (size_t)alloc_n);
+    sb->pr = (node_t *)xmalloc(sizeof(node_t) * (size_t)alloc_n);
+    sb->root = (node_t *)xmalloc(sizeof(node_t) * (size_t)alloc_n);
+    sb->cap = alloc_n;
+    sb->gen = 0u;
+  }
+  sb->gen++;
+  if (sb->gen == 0u) {
+    memset(sb->stamp, 0, sizeof(uint32_t) * (size_t)sb->cap);
+    sb->gen = 1u;
+  }
+  return sb->gen;
+}
+
+void bpath_dial_cleanup(BPathDial2 *d) {
+  for (uint32_t g2 = 0; g2 < 4u; g2++) {
+    uint64_t m2 = d->occ2[g2];
+    d->occ2[g2] = 0ull;
+    while (m2 != 0ull) {
+      uint32_t b2 = dmmsy_ctz64(m2);
+      m2 &= m2 - 1u;
+      node_t w1 = ((node_t)g2 << 6) | (node_t)b2;
+      uint64_t m1 = d->occ1[w1];
+      d->occ1[w1] = 0ull;
+      while (m1 != 0ull) {
+        uint32_t b1 = dmmsy_ctz64(m1);
+        m1 &= m1 - 1u;
+        node_t w0 = (w1 << 6) | (node_t)b1;
+        if (w0 < (d->ring_cap >> 6)) {
+          uint64_t m0 = d->occ0[w0];
+          d->occ0[w0] = 0ull;
+          while (m0 != 0ull) {
+            uint32_t b0 = dmmsy_ctz64(m0);
+            m0 &= m0 - 1u;
+            node_t slot = (w0 << 6) | (node_t)b0;
+            if (slot < d->ring_cap)
+              d->bucket_head[slot] = 0u;
+          }
+        }
+      }
+    }
+  }
+  d->live = 0u;
+  d->free_head = 0u;
+  d->push_cnt = 1u;
+}
+
+void bpath_dial_prepare(BPathDial2 *d, node_t ring_size, node_t init_reserve) {
+  assert(ring_size >= BP_DIAL_MIN_RING && (ring_size & (ring_size - 1u)) == 0u);
+  if (d->live != 0u || (d->occ2[0] | d->occ2[1] | d->occ2[2] | d->occ2[3]) != 0)
+    bpath_dial_cleanup(d);
+
+  if (d->ring_cap < ring_size) {
+    node_t old_cap = d->ring_cap;
+    node_t old_w0 = old_cap >> 6;
+    node_t new_w0 = ring_size >> 6;
+    d->bucket_head =
+        (node_t *)xrealloc(d->bucket_head, sizeof(node_t) * (size_t)ring_size);
+    memset(d->bucket_head + old_cap, 0,
+           sizeof(node_t) * (size_t)(ring_size - old_cap));
+    d->occ0 = (uint64_t *)xrealloc(d->occ0, sizeof(uint64_t) * (size_t)new_w0);
+    memset(d->occ0 + old_w0, 0, sizeof(uint64_t) * (size_t)(new_w0 - old_w0));
+    d->ring_cap = ring_size;
+  }
+
+  node_t want = (init_reserve < 256u) ? 256u : init_reserve;
+  if (d->push_cap < want) {
+    d->push_cap = want;
+#ifndef BPATH_NODE_64
+    d->pushes =
+        (uint64_t *)xrealloc(d->pushes, sizeof(uint64_t) * ((size_t)want + 1u));
+#else
+    d->pushes = (BPathDialNode64 *)xrealloc(d->pushes, sizeof(BPathDialNode64) *
+                                                           ((size_t)want + 1u));
+#endif
+  }
+
+  d->ring_size = ring_size;
+  d->ring_mask = ring_size - 1u;
+  d->occ0_words = ring_size >> 6;
+  d->occ1_words = (d->occ0_words + 63u) >> 6;
+  d->push_cnt = 1u;
+  d->free_head = 0u;
+  d->live = 0u;
+}
+
+BPATH_COLD_NOINLINE void bpath_dial_grow_pushes(BPathDial2 *d) {
+  node_t ncap = d->push_cap ? d->push_cap * 2u : 4096u;
+  d->push_cap = ncap;
+#ifndef BPATH_NODE_64
+  d->pushes =
+      (uint64_t *)xrealloc(d->pushes, sizeof(uint64_t) * ((size_t)ncap + 1u));
+#else
+  d->pushes = (BPathDialNode64 *)xrealloc(d->pushes, sizeof(BPathDialNode64) *
+                                                         ((size_t)ncap + 1u));
+#endif
+}
+
+void bpath_dial_free(BPathDial2 *d) {
+  if (d == NULL)
+    return;
+  free(d->bucket_head);
+  free(d->occ0);
+  free(d->pushes);
+  memset(d, 0, sizeof(*d));
+}
+
+BPATH_COLD_NOINLINE void bpath_rbkt_grow(BPathRadixBkt *bk, node_t need) {
+  node_t ncap = bk->cap ? bk->cap * 2u : 16u;
+  while (ncap < need)
+    ncap *= 2u;
+  bk->e =
+      (BPathRadixEnt *)xrealloc(bk->e, sizeof(BPathRadixEnt) * (size_t)ncap);
+  bk->cap = ncap;
+}
+
+void bpath_r16_clear(BPathRadix16 *r, uint64_t init_last) {
+  r->b0.len = 0u;
+  for (uint32_t w = 0; w < 4u; w++) {
+    uint64_t m = r->occ[w];
+    r->occ[w] = 0ull;
+    while (m != 0ull) {
+      uint32_t bit = dmmsy_ctz64(m);
+      m &= m - 1u;
+      r->bkt[(w << 6) | bit].len = 0u;
+    }
+  }
+  r->last = init_last;
+}
+
+void bpath_r16_free(BPathRadix16 *r) {
+  if (r == NULL)
+    return;
+  free(r->b0.e);
+  for (int i = 0; i < 256; i++)
+    free(r->bkt[i].e);
+  memset(r, 0, sizeof(*r));
+}
+
+void bpath_r2_clear(BPathRadix2 *r, uint64_t init_last) {
+  r->b0.len = 0u;
+  uint64_t m = r->nonempty;
+  r->nonempty = 0ull;
+  while (m != 0ull) {
+    uint32_t bit = dmmsy_ctz64(m);
+    m &= m - 1u;
+    r->bkt[bit].len = 0u;
+  }
+  r->last = init_last;
+}
+
+void bpath_r2_free(BPathRadix2 *r) {
+  if (r == NULL)
+    return;
+  free(r->b0.e);
+  for (int i = 0; i < 64; i++)
+    free(r->bkt[i].e);
+  memset(r, 0, sizeof(*r));
+}
+
+static void bp_graph_cache_free(BPathGraphCache *gc) {
+  free(gc->minw);
+  free(gc->nbr_vw);
+  memset(gc, 0, sizeof(*gc));
+}
 
 static void bpath_ws_free(void *p) {
   BPathWS *ws = (BPathWS *)p;
   if (ws == NULL)
     return;
-  free(ws->seed_stamp);
-  free(ws->tgt_stamp);
-  free(ws->sp_stamp);
-  free(ws->sp_d);
-  free(ws->sp_pr);
-  free(ws->sp_root);
-  free(ws->h_d);
-  free(ws->h_v);
-  free(ws->bucket_head);
-  free(ws->bucket_q);
-  free(ws->occ0);
-  free(ws->occ1);
-  free(ws->pushes);
+  bp_graph_cache_free(&ws->gcache[0]);
+  bp_graph_cache_free(&ws->gcache[1]);
+  free(ws->seed.stamp);
+  free(ws->tgt.stamp);
+  free(ws->settled.stamp);
+  free(ws->bi_settled.stamp);
+  free(ws->sp.stamp);
+  free(ws->sp.d);
+  free(ws->sp.pr);
+  free(ws->sp.root);
+  free(ws->bi_sp.stamp);
+  free(ws->bi_sp.d);
+  free(ws->bi_sp.pr);
+  free(ws->bi_sp.root);
+  free(ws->heap4.d);
+  free(ws->heap4.v);
+  bpath_dial_free(&ws->dial2);
+  if (ws->bi_dial2 != NULL) {
+    bpath_dial_free(ws->bi_dial2);
+    free(ws->bi_dial2);
+  }
+  bpath_r16_free(&ws->radix16);
+  if (ws->bi_radix16 != NULL) {
+    bpath_r16_free(ws->bi_radix16);
+    free(ws->bi_radix16);
+  }
+  bpath_r2_free(&ws->radix2);
+  free(ws->dist_u32);
   free(ws->seed_buf);
-  free(ws->r16_b0.e);
-  for (int i = 0; i < 256; i++)
-    free(ws->r16_bkt[i].e);
-  for (int i = 0; i < 65; i++)
-    free(ws->r2_bkt[i].e);
-  free(ws->minw);
   free(ws);
 }
 
-static BPathWS *get_bpath_ws(dmmsy_workspace *owner, node_t n, node_t m) {
+BPathWS *bpath_ws_acquire(dmmsy_workspace *owner, node_t n) {
   BPathWS *ws = (BPathWS *)dmmsy_ws_get(owner, DMMSY_SLOT_BPATH);
   if (ws == NULL) {
     ws = (BPathWS *)xcalloc(1, sizeof(BPathWS));
     ws->cap_n = n;
-    ws->cap_m = m;
     dmmsy_ws_put(owner, DMMSY_SLOT_BPATH, ws, bpath_ws_free);
     return ws;
   }
-  if (n > ws->cap_n) {
-    // Grow vertex-indexed buffers lazily; free existing arrays so ensure_*
-    // reallocates them cleanly to the new capacity on demand.
-    free(ws->seed_stamp);
-    ws->seed_stamp = NULL;
-    ws->seed_gen = 0;
-    free(ws->tgt_stamp);
-    ws->tgt_stamp = NULL;
-    ws->tgt_gen = 0;
-    free(ws->sp_stamp);
-    ws->sp_stamp = NULL;
-    free(ws->sp_d);
-    ws->sp_d = NULL;
-    free(ws->sp_pr);
-    ws->sp_pr = NULL;
-    free(ws->sp_root);
-    ws->sp_root = NULL;
-    ws->sp_gen = 0;
-    free(ws->minw);
-    ws->minw = NULL;
-    ws->minw_valid = 0;
-    ws->mw_edges = NULL;
+  if (n > ws->cap_n)
     ws->cap_n = n;
-  }
-  if (m > ws->cap_m)
-    ws->cap_m = m;
   return ws;
 }
 
-static void bpath_ensure_seed_stamp(BPathWS *ws) {
-  if (ws->seed_stamp == NULL) {
-    ws->seed_stamp = (uint32_t *)xcalloc(ws->cap_n, sizeof(uint32_t));
-    ws->seed_gen = 0;
-  }
-  ws->seed_gen++;
-  if (ws->seed_gen == 0) {
-    memset(ws->seed_stamp, 0, sizeof(uint32_t) * (size_t)ws->cap_n);
-    ws->seed_gen = 1;
-  }
-}
+// ---- Graph metadata & 8 B/arc SWAR nbr_vw cache (2-slot) ------------------
 
-static void bpath_ensure_tgt_stamp(BPathWS *ws) {
-  if (ws->tgt_stamp == NULL) {
-    ws->tgt_stamp = (uint32_t *)xcalloc(ws->cap_n, sizeof(uint32_t));
-    ws->tgt_gen = 0;
+static void bp_fill_minw(BPathGraphCache *gc, const CSRGraph *g) {
+  if (gc->minw_cap < g->n) {
+    gc->minw = (weight_t *)xrealloc(gc->minw, sizeof(weight_t) * (size_t)g->n);
+    gc->minw_cap = g->n;
   }
-  ws->tgt_gen++;
-  if (ws->tgt_gen == 0) {
-    memset(ws->tgt_stamp, 0, sizeof(uint32_t) * (size_t)ws->cap_n);
-    ws->tgt_gen = 1;
-  }
-}
-
-static void bpath_ensure_sparse(BPathWS *ws) {
-  if (ws->sp_stamp == NULL) {
-    ws->sp_stamp = (uint32_t *)xcalloc(ws->cap_n, sizeof(uint32_t));
-    ws->sp_d = (weight_t *)xmalloc(sizeof(weight_t) * (size_t)ws->cap_n);
-    ws->sp_pr = (node_t *)xmalloc(sizeof(node_t) * (size_t)ws->cap_n);
-    ws->sp_root = (node_t *)xmalloc(sizeof(node_t) * (size_t)ws->cap_n);
-    ws->sp_gen = 0;
-  }
-  ws->sp_gen++;
-  if (ws->sp_gen == 0) {
-    memset(ws->sp_stamp, 0, sizeof(uint32_t) * (size_t)ws->cap_n);
-    ws->sp_gen = 1;
-  }
-}
-
-static void bpath_ensure_heap(BPathWS *ws, node_t need) {
-  if (need <= ws->h_cap)
-    return;
-  node_t ncap = ws->h_cap ? ws->h_cap * 2 : 64;
-  while (ncap < need)
-    ncap *= 2;
-  ws->h_d = (weight_t *)xrealloc(ws->h_d, sizeof(weight_t) * (size_t)ncap);
-  ws->h_v = (node_t *)xrealloc(ws->h_v, sizeof(node_t) * (size_t)ncap);
-  ws->h_cap = ncap;
-}
-
-static void bpath_ensure_dial(BPathWS *ws, node_t n, node_t m) {
-  if (ws->bucket_head == NULL) {
-    ws->bucket_head = (node_t *)xcalloc(BP_DIAL_RING_CAP, sizeof(node_t));
-    ws->bucket_q = (uint64_t *)xcalloc(BP_DIAL_RING_CAP, sizeof(uint64_t));
-    ws->occ0 = (uint64_t *)xcalloc(BP_DIAL_RING_CAP / 64u, sizeof(uint64_t));
-    ws->occ1 =
-        (uint64_t *)xcalloc(BP_DIAL_RING_CAP / 4096u + 1u, sizeof(uint64_t));
-    ws->ring_size = 0;
-  }
-  node_t want = m + n + 16u;
-  if (ws->push_cap < want) {
-    ws->push_cap = want;
-    ws->pushes = (BPathDialNode *)xrealloc(ws->pushes, sizeof(BPathDialNode) *
-                                                           ((size_t)want + 1u));
-  }
-}
-
-static void bpath_dial_set_ring(BPathWS *ws, node_t r) {
-  if (ws->ring_size == r)
-    return;
-  ws->ring_size = r;
-  ws->ring_mask = r - 1u;
-  ws->occ0_words = r / 64u;
-  ws->occ1_words = ws->occ0_words >= 64u ? ws->occ0_words / 64u : 1u;
-  memset(ws->occ0, 0, sizeof(uint64_t) * (BP_DIAL_RING_CAP / 64u));
-  memset(ws->occ1, 0, sizeof(uint64_t) * (BP_DIAL_RING_CAP / 4096u + 1u));
-}
-
-static void bpath_fill_minw(BPathWS *ws, const CSRGraph *g) {
-  if (ws->minw == NULL)
-    ws->minw = (weight_t *)xmalloc(sizeof(weight_t) * (size_t)ws->cap_n);
-  if (g->edges && g->offset) {
+  if (g->edges != NULL && g->offset != NULL) {
     for (node_t u = 0; u < g->n; u++) {
       weight_t mn = WEIGHT_MAX;
-      for (node_t i = g->offset[u]; i < g->offset[u + 1]; i++) {
+      for (node_t i = g->offset[u]; i < g->offset[u + 1u]; i++) {
         weight_t w = g->edges[i].w;
         if (w < mn)
           mn = w;
       }
-      ws->minw[u] = mn;
+      gc->minw[u] = mn;
     }
   } else {
     for (node_t u = 0; u < g->n; u++)
-      ws->minw[u] = WEIGHT_MAX;
+      gc->minw[u] = WEIGHT_MAX;
   }
-  ws->minw_valid = 1;
+  gc->minw_valid = 1;
 }
+
+BPathGraphCache *bpath_prepare_graph(BPathWS *ws, const CSRGraph *g,
+                                     int need_prune) {
+  uint64_t mean_bits = 0;
+  memcpy(&mean_bits, &g->mean_weight, sizeof(g->mean_weight));
+
+  for (int slot = 0; slot < 2; slot++) {
+    BPathGraphCache *gc = &ws->gcache[slot];
+    if (gc->mw_edges == g->edges && gc->mw_m == g->m && gc->mw_n == g->n &&
+        gc->mw_mean_bits == mean_bits) {
+      if (need_prune && !gc->minw_valid)
+        bp_fill_minw(gc, g);
+      return gc;
+    }
+  }
+
+  int pick = ws->gcache_next & 1;
+  ws->gcache_next = pick ^ 1;
+  BPathGraphCache *gc = &ws->gcache[pick];
+
+  weight_t mw = (weight_t)0.0;
+  weight_t mp = WEIGHT_MAX;
+  int all_int = 1;
+
+  if (need_prune) {
+    if (gc->minw_cap < g->n) {
+      gc->minw =
+          (weight_t *)xrealloc(gc->minw, sizeof(weight_t) * (size_t)g->n);
+      gc->minw_cap = g->n;
+    }
+    if (g->edges != NULL && g->offset != NULL) {
+      for (node_t u = 0; u < g->n; u++) {
+        weight_t mn = WEIGHT_MAX;
+        for (node_t i = g->offset[u]; i < g->offset[u + 1u]; i++) {
+          weight_t w = g->edges[i].w;
+          if (w > mw)
+            mw = w;
+          if (w > (weight_t)0.0 && w < mp)
+            mp = w;
+          if (w < mn)
+            mn = w;
+          if (all_int && !bpath_is_exact_int_f64((double)w))
+            all_int = 0;
+        }
+        gc->minw[u] = mn;
+      }
+    } else {
+      for (node_t u = 0; u < g->n; u++)
+        gc->minw[u] = WEIGHT_MAX;
+    }
+    gc->minw_valid = 1;
+  } else {
+    if (g->edges != NULL && g->m > 0) {
+      const Edge *edges = g->edges;
+      node_t m = g->m;
+      for (node_t i = 0; i < m; i++) {
+        weight_t w = edges[i].w;
+        if (w > mw)
+          mw = w;
+        if (w > (weight_t)0.0 && w < mp)
+          mp = w;
+        if (all_int && !bpath_is_exact_int_f64((double)w))
+          all_int = 0;
+      }
+    }
+    gc->minw_valid = 0;
+  }
+
+  gc->max_w = mw;
+  gc->min_pos_w = mp;
+  gc->all_int = all_int;
+  gc->mw_edges = g->edges;
+  gc->mw_m = g->m;
+  gc->mw_n = g->n;
+  gc->mw_mean_bits = mean_bits;
+
+  uint64_t scale;
+  node_t r;
+  if (all_int && bpath_ring_size_for(mw, 1u) != 0) {
+    scale = 1u;
+    r = bpath_ring_size_for(mw, 1u);
+  } else {
+    scale = BP_DIAL_SCALE_DEFAULT;
+    r = bpath_ring_size_for(mw, scale);
+    if (r != 0) {
+      node_t rn = BP_DIAL_MIN_RING;
+      while ((uint64_t)rn < (uint64_t)g->n + 1u && rn < BP_DIAL_RING_CAP)
+        rn <<= 1;
+      if (rn < r) {
+        uint64_t s = 1u;
+        if (mw > (weight_t)0.0) {
+          double cap = ((double)rn - 2.0) / (double)mw;
+          s = (cap > 1.0) ? (uint64_t)cap : 1u;
+        }
+        if (s < scale) {
+          scale = s;
+          r = bpath_ring_size_for(mw, scale);
+        }
+      }
+    }
+    while (r == 0 && scale > 1u) {
+      scale /= 2u;
+      r = bpath_ring_size_for(mw, scale);
+    }
+  }
+
+  if (r == 0 || (mw > (weight_t)0.0 && (double)mw * (double)scale < 1.0)) {
+    gc->ring_ok = 0;
+    gc->scale = 1u;
+    gc->prep_ring_size = 0u;
+  } else {
+    gc->ring_ok = 1;
+    gc->scale = scale;
+    gc->prep_ring_size = r;
+  }
+
+  // Build 8 B/arc SWAR packed nbr_vw cache for exact u32 integer graphs.
+  gc->nbr_vw_valid = 0;
+#if !defined(BPATH_NODE_64) && !defined(BPATH_WEIGHT_FLOAT)
+  if (gc->all_int && gc->ring_ok && gc->scale == 1u && g->m > 0 &&
+      g->edges != NULL && mw <= (weight_t)UINT32_MAX &&
+      (double)g->n * (double)mw < (double)INT32_MAX) {
+    if (gc->nbr_vw_cap < g->m) {
+      gc->nbr_vw =
+          (uint64_t *)xrealloc(gc->nbr_vw, sizeof(uint64_t) * (size_t)g->m);
+      gc->nbr_vw_cap = g->m;
+    }
+    uint64_t *dst = gc->nbr_vw;
+    const Edge *src_e = g->edges;
+    node_t m = g->m;
+    for (node_t i = 0; i < m; i++) {
+      uint32_t wu = (uint32_t)src_e[i].w;
+      dst[i] = ((uint64_t)wu << 32) | (uint64_t)src_e[i].v;
+    }
+    gc->nbr_vw_valid = 1;
+  }
+#endif
+
+  return gc;
+}
+
+static void bp_invalidate_ws(BPathWS *ws) {
+  if (ws == NULL)
+    return;
+  for (int slot = 0; slot < 2; slot++) {
+    ws->gcache[slot].mw_edges = NULL;
+    ws->gcache[slot].mw_m = 0;
+    ws->gcache[slot].mw_n = 0;
+    ws->gcache[slot].mw_mean_bits = 0;
+    ws->gcache[slot].minw_valid = 0;
+    ws->gcache[slot].nbr_vw_valid = 0;
+  }
+}
+
+void bpath_invalidate_graph_cache(void) {
+  dmmsy_workspace *owner = dmmsy_ws_thread_or(NULL);
+  BPathWS *ws = (BPathWS *)dmmsy_ws_get(owner, DMMSY_SLOT_BPATH);
+  bp_invalidate_ws(ws);
+}
+
+bpath_status bpath_invalidate_graph_cache_ws(bpath_workspace *ws) {
+  if (ws == NULL)
+    return BPATH_ERR_NULL_WORKSPACE;
+  BPathWS *b = (BPathWS *)dmmsy_ws_get(ws, DMMSY_SLOT_BPATH);
+  bp_invalidate_ws(b);
+  return BPATH_OK;
+}
+
+// ---- Path reconstruction (zero heap allocation) ---------------------------
+
+bpath_status bpath_reconstruct_forward(const node_t *pr, node_t start,
+                                       node_t goal, node_t *path_buf,
+                                       node_t path_cap, node_t *out_len) {
+  node_t len = 0;
+  node_t cur = goal;
+  for (;;) {
+    len++;
+    if (cur == start)
+      break;
+    cur = pr[cur];
+    if (cur == NODE_MAX)
+      break;
+  }
+  *out_len = len;
+  if (path_buf == NULL)
+    return (path_cap == 0u) ? BPATH_OK : BPATH_ERR_NULL_OUT;
+  if (path_cap < len)
+    return BPATH_ERR_TRUNCATED;
+
+  node_t idx = len;
+  cur = goal;
+  for (;;) {
+    path_buf[--idx] = cur;
+    if (cur == start || idx == 0u)
+      break;
+    cur = pr[cur];
+    if (cur == NODE_MAX)
+      break;
+  }
+  return BPATH_OK;
+}
+
+bpath_status bpath_reconstruct_bidir(const node_t *fwd_pr, const node_t *rev_pr,
+                                     node_t start, node_t meet,
+                                     node_t *path_buf, node_t path_cap,
+                                     node_t *out_len) {
+  node_t flen = 0;
+  node_t cur = meet;
+  for (;;) {
+    flen++;
+    if (cur == start)
+      break;
+    cur = fwd_pr[cur];
+    if (cur == NODE_MAX)
+      break;
+  }
+  node_t blen = 0;
+  cur = rev_pr[meet];
+  while (cur != NODE_MAX) {
+    blen++;
+    cur = rev_pr[cur];
+  }
+  node_t total = flen + blen;
+  *out_len = total;
+  if (path_buf == NULL)
+    return (path_cap == 0u) ? BPATH_OK : BPATH_ERR_NULL_OUT;
+  if (path_cap < total)
+    return BPATH_ERR_TRUNCATED;
+
+  node_t idx = flen;
+  cur = meet;
+  for (;;) {
+    path_buf[--idx] = cur;
+    if (cur == start || idx == 0u)
+      break;
+    cur = fwd_pr[cur];
+    if (cur == NODE_MAX)
+      break;
+  }
+  idx = flen;
+  cur = rev_pr[meet];
+  while (cur != NODE_MAX) {
+    path_buf[idx++] = cur;
+    cur = rev_pr[cur];
+  }
+  return BPATH_OK;
+}
+
+// ---- Status / Executor Strings --------------------------------------------
 
 const char *bpath_status_str(bpath_status st) {
   switch (st) {
@@ -298,6 +703,12 @@ const char *bpath_status_str(bpath_status st) {
     return "targets pointer is NULL with len_targets > 0";
   case BPATH_ERR_TRUNCATED:
     return "output buffer capacity exceeded or ring window overflowed";
+  case BPATH_ERR_INVALID_WEIGHT:
+    return "weight, profile, or penalty is invalid";
+  case BPATH_ERR_INVALID_SEED_POTENTIALS:
+    return "seed potential or departure time is invalid";
+  case BPATH_ERR_BAD_ARG:
+    return "invalid argument";
   default:
     return "unknown bpath status";
   }
@@ -318,61 +729,47 @@ const char *bpath_executor_str(uint8_t exec) {
   }
 }
 
-void bpath_invalidate_graph_cache(void) {
-  dmmsy_workspace *owner = dmmsy_ws_thread_or(NULL);
-  BPathWS *ws = (BPathWS *)dmmsy_ws_get(owner, DMMSY_SLOT_BPATH);
-  if (ws != NULL) {
-    ws->mw_edges = NULL;
-    ws->mw_m = 0;
-    ws->mw_mean_bits = 0;
-    ws->minw_valid = 0;
-  }
+// ---- Shared context & predicates used by bpath_kernels_inc.h --------------
+
+typedef struct {
+  weight_t *d;
+  node_t *pr;
+  node_t *root;
+  uint32_t *stamp;
+  bpath_entry *out_buf;
+  weight_t last_settled;
+  weight_t budget;
+  uint32_t gen;
+  node_t out_cap;
+  node_t out_cnt;
+  node_t settled_cnt;
+  node_t remaining_targets;
+  node_t max_settled;
+  int out_overflow;
+  int early_stopped;
+  int window_overflow;
+  int stop_any_target;
+  int has_targets;
+  int bounded;
+  int exclusive;
+  int prune;
+} BPathCtx;
+
+static int bp_cmp_seed(const void *a, const void *b) {
+  uint64_t qa = ((const BPathSeedEnt *)a)->q;
+  uint64_t qb = ((const BPathSeedEnt *)b)->q;
+  return (qa > qb) - (qa < qb);
 }
 
-bpath_status bpath_invalidate_graph_cache_ws(bpath_workspace *ws) {
-  if (ws == NULL)
-    return BPATH_ERR_NULL_WORKSPACE;
-  BPathWS *b = (BPathWS *)dmmsy_ws_get(ws, DMMSY_SLOT_BPATH);
-  if (b != NULL) {
-    b->mw_edges = NULL;
-    b->mw_m = 0;
-    b->mw_mean_bits = 0;
-    b->minw_valid = 0;
-  }
-  return BPATH_OK;
-}
-
-// ---- order bijection & helpers -------------------------------------------
-
-static DMMSY_ALWAYS_INLINE uint64_t bpath_weight_to_ord64(weight_t x) {
-#ifdef BPATH_WEIGHT_FLOAT
-  if (x == (weight_t)0.0)
-    x = (weight_t)0.0;
-  uint32_t u = 0;
-  memcpy(&u, &x, sizeof(u));
-  uint32_t mask = (u & 0x80000000u) ? 0xFFFFFFFFu : 0x80000000u;
-  return (uint64_t)(u ^ mask);
-#else
-  if (x == 0.0)
-    x = 0.0;
-  uint64_t u = 0;
-  memcpy(&u, &x, sizeof(u));
-  uint64_t mask = (u & 0x8000000000000000ull) ? 0xFFFFFFFFFFFFFFFFull
-                                              : 0x8000000000000000ull;
-  return u ^ mask;
-#endif
-}
-
-static DMMSY_ALWAYS_INLINE int bpath_in_budget(weight_t x, weight_t budget,
-                                               int bounded, int exclusive) {
+static inline int bp_in_budget(weight_t x, weight_t budget, int bounded,
+                               int exclusive) {
   if (!bounded)
     return 1;
   return exclusive ? (x < budget) : (x <= budget);
 }
 
-static DMMSY_ALWAYS_INLINE int bpath_prune_skip(weight_t du, weight_t minw_u,
-                                                weight_t budget, int bounded,
-                                                int exclusive) {
+static inline int bp_prune_skip(weight_t du, weight_t minw_u, weight_t budget,
+                                int bounded, int exclusive) {
   if (!bounded)
     return 0;
   if (minw_u == WEIGHT_MAX)
@@ -381,177 +778,16 @@ static DMMSY_ALWAYS_INLINE int bpath_prune_skip(weight_t du, weight_t minw_u,
   return exclusive ? (lb >= budget) : (lb > budget);
 }
 
-static node_t bpath_ring_size_for(weight_t max_w, uint64_t scale) {
-  double q = (double)max_w * (double)scale;
-  if (!(q >= 0.0) || q >= (double)(BP_DIAL_RING_CAP - 1u))
-    return 0;
-  uint64_t need = (uint64_t)q + 2u;
-  node_t r = BP_DIAL_MIN_RING;
-  while (r < need)
-    r <<= 1;
-  return r;
-}
-
-static int bpath_label_quant_ok(weight_t x, uint64_t scale) {
-  double q = (double)x * (double)scale + 0.5;
-  return (q >= 0.0) && (q < 0x1p64);
-}
-
-static int bpath_ring_precision_ok(const BPathWS *ws, const CSRGraph *g,
-                                   weight_t dmax, weight_t budget,
-                                   int bounded) {
-  weight_t reach = dmax + (weight_t)g->n * ws->max_w;
-  if (bounded && budget < reach)
-    reach = budget;
-#ifdef BPATH_WEIGHT_FLOAT
-  return ((double)reach * (double)ws->scale < 0x1p21);
-#else
-  return ((double)reach * (double)ws->scale < 0x1p50);
-#endif
-}
-
-static void bpath_prepare(BPathWS *ws, const CSRGraph *g, int need_prune) {
-  uint64_t mean_bits = 0;
-  memcpy(&mean_bits, &g->mean_weight, sizeof(g->mean_weight));
-  if (ws->mw_edges == g->edges && ws->mw_m == g->m &&
-      ws->mw_mean_bits == mean_bits) {
-    if (need_prune && !ws->minw_valid)
-      bpath_fill_minw(ws, g);
-    return;
-  }
-
-  weight_t mw = 0.0;
-  weight_t mp = WEIGHT_MAX;
-  int all_int = 1;
-
-  if (need_prune) {
-    if (ws->minw == NULL)
-      ws->minw = (weight_t *)xmalloc(sizeof(weight_t) * (size_t)ws->cap_n);
-    if (g->edges && g->offset) {
-      for (node_t u = 0; u < g->n; u++) {
-        weight_t mn = WEIGHT_MAX;
-        for (node_t i = g->offset[u]; i < g->offset[u + 1]; i++) {
-          weight_t w = g->edges[i].w;
-          if (w > mw)
-            mw = w;
-          if (w > (weight_t)0.0 && w < mp)
-            mp = w;
-          if (w < mn)
-            mn = w;
-          if (all_int && floor((double)w) != (double)w)
-            all_int = 0;
-        }
-        ws->minw[u] = mn;
-      }
-    } else {
-      for (node_t u = 0; u < g->n; u++)
-        ws->minw[u] = WEIGHT_MAX;
-    }
-    ws->minw_valid = 1;
-  } else {
-    if (g->edges && g->m > 0) {
-      const Edge *edges = g->edges;
-      node_t m = g->m;
-      for (node_t i = 0; i < m; i++) {
-        weight_t w = edges[i].w;
-        if (w > mw)
-          mw = w;
-        if (w > (weight_t)0.0 && w < mp)
-          mp = w;
-        if (all_int && floor((double)w) != (double)w)
-          all_int = 0;
-      }
-    }
-    ws->minw_valid = 0;
-  }
-
-  ws->max_w = mw;
-  ws->min_pos_w = mp;
-  ws->all_int = all_int;
-  ws->mw_edges = g->edges;
-  ws->mw_m = g->m;
-  ws->mw_mean_bits = mean_bits;
-
-  // For exact integral weights that fit directly in the ring, scale = 1 gives
-  // an exact bijection (zero rounding, zero within-bucket ties of distinct
-  // distances). Otherwise use the largest safe scale capped to ~n buckets.
-  uint64_t scale;
-  node_t r;
-  if (all_int && bpath_ring_size_for(mw, 1u) != 0) {
-    scale = 1u;
-    r = bpath_ring_size_for(mw, 1u);
-  } else {
-    scale = (uint64_t)BP_DIAL_SCALE_DEFAULT;
-    r = bpath_ring_size_for(mw, scale);
-    if (r != 0) {
-      node_t rn = BP_DIAL_MIN_RING;
-      while (rn < (uint64_t)g->n + 1u && rn < BP_DIAL_RING_CAP)
-        rn <<= 1;
-      if (rn < r) {
-        uint64_t s = 1u;
-        if (mw > (weight_t)0.0) {
-          double cap = ((double)rn - 2.0) / (double)mw;
-          s = (cap > 1.0) ? (uint64_t)cap : 1u;
-        }
-        if (s < scale) {
-          scale = s;
-          r = bpath_ring_size_for(mw, scale);
-        }
-      }
-    }
-    while (r == 0 && scale > 1u) {
-      scale /= 2u;
-      r = bpath_ring_size_for(mw, scale);
-    }
-  }
-
-  if (r == 0 || (mw > (weight_t)0.0 && (double)mw * (double)scale < 1.0)) {
-    ws->ring_ok = 0;
-    ws->scale = 1u;
-    ws->prep_ring_size = 0;
-  } else {
-    ws->ring_ok = 1;
-    ws->scale = scale;
-    ws->prep_ring_size = r;
-  }
-}
-
-// ---- shared dense/sparse state accessors ---------------------------------
-
-typedef struct {
-  weight_t *d;
-  node_t *pr;
-  node_t *root;
-  uint32_t *stamp;
-  uint32_t gen;
-  bpath_entry *out_buf;
-  node_t out_cap;
-  node_t out_cnt;
-  int out_overflow;
-  node_t settled_cnt;
-  weight_t last_settled;
-  int early_stopped;
-  int window_overflow;
-  node_t remaining_targets;
-  int stop_any_target;
-  int has_targets;
-  node_t max_settled;
-  weight_t budget;
-  int bounded;
-  int exclusive;
-  int prune;
-} BPathCtx;
-
-static DMMSY_ALWAYS_INLINE weight_t ctx_get_d(const BPathCtx *ctx, node_t v,
-                                              int is_sparse) {
+static inline weight_t bp_ctx_get_d(const BPathCtx *ctx, node_t v,
+                                    int is_sparse) {
   if (is_sparse)
     return (ctx->stamp[v] == ctx->gen) ? ctx->d[v] : WEIGHT_MAX;
   return ctx->d[v];
 }
 
-static DMMSY_ALWAYS_INLINE void ctx_set_state(BPathCtx *ctx, node_t v,
-                                              weight_t nd, node_t p, node_t rt,
-                                              int is_sparse, int has_root) {
+static inline void bp_ctx_set_state(BPathCtx *ctx, node_t v, weight_t nd,
+                                    node_t p, node_t rt, int is_sparse,
+                                    int has_root) {
   if (is_sparse)
     ctx->stamp[v] = ctx->gen;
   ctx->d[v] = nd;
@@ -561,9 +797,8 @@ static DMMSY_ALWAYS_INLINE void ctx_set_state(BPathCtx *ctx, node_t v,
     ctx->root[v] = rt;
 }
 
-static DMMSY_ALWAYS_INLINE int ctx_on_settle(BPathWS *ws, BPathCtx *ctx,
-                                             node_t u, weight_t du,
-                                             int is_sparse, int has_stop) {
+static inline int bp_ctx_on_settle(BPathWS *ws, BPathCtx *ctx, node_t u,
+                                   weight_t du, int is_sparse, int has_stop) {
   ctx->settled_cnt++;
   ctx->last_settled = du;
   if (is_sparse && ctx->out_buf != NULL) {
@@ -578,15 +813,15 @@ static DMMSY_ALWAYS_INLINE int ctx_on_settle(BPathWS *ws, BPathCtx *ctx,
     }
   }
   if (has_stop) {
-    if (ctx->has_targets && ws->tgt_stamp[u] == ws->tgt_gen) {
-      ws->tgt_stamp[u] = 0;
+    if (ctx->has_targets && ws->tgt.stamp[u] == ws->tgt.gen) {
+      ws->tgt.stamp[u] = 0u;
       ctx->remaining_targets--;
-      if (ctx->stop_any_target || ctx->remaining_targets == 0) {
+      if (ctx->stop_any_target || ctx->remaining_targets == 0u) {
         ctx->early_stopped = 1;
         return 1;
       }
     }
-    if (ctx->max_settled > 0 && ctx->settled_cnt >= ctx->max_settled) {
+    if (ctx->max_settled > 0u && ctx->settled_cnt >= ctx->max_settled) {
       ctx->early_stopped = 1;
       return 1;
     }
@@ -594,677 +829,167 @@ static DMMSY_ALWAYS_INLINE int ctx_on_settle(BPathWS *ws, BPathCtx *ctx,
   return 0;
 }
 
-// ---- Executor 0: 4-ary heap ----------------------------------------------
+// ---- Monomorphized kernel tier instantiations -----------------------------
 
-static DMMSY_ALWAYS_INLINE void bp_heap_push(BPathWS *ws, node_t *hlen,
-                                             weight_t dist, node_t v) {
-  node_t sz = *hlen;
-  if (sz == ws->h_cap)
-    bpath_ensure_heap(ws, sz + 1u);
-  weight_t *hd = ws->h_d;
-  node_t *hv = ws->h_v;
-  node_t i = sz++;
-  while (i > 0) {
-    node_t p = (i - 1u) >> 2;
-    if (hd[p] <= dist)
-      break;
-    hd[i] = hd[p];
-    hv[i] = hv[p];
-    i = p;
-  }
-  hd[i] = dist;
-  hv[i] = v;
-  *hlen = sz;
+#define BP_K_TAG scalar
+#define BP_K_TIER BP_TIER_SCALAR
+#define BP_K_ATTR
+#include "bpath_kernels_inc.h"
+
+#define BP_K_TAG swar
+#define BP_K_TIER BP_TIER_SWAR
+#define BP_K_ATTR
+#include "bpath_kernels_inc.h"
+
+#define BP_K_TAG swar_pipe
+#define BP_K_TIER BP_TIER_SWAR_PIPE
+#define BP_K_ATTR
+#include "bpath_kernels_inc.h"
+
+#define BP_K_TAG simd128
+#define BP_K_TIER BP_TIER_SIMD128
+#define BP_K_ATTR
+#include "bpath_kernels_inc.h"
+
+#if BPATH_HAVE_X86_TARGET_ATTR
+#define BP_K_TAG avx2
+#define BP_K_TIER BP_TIER_AVX2
+#define BP_K_ATTR BPATH_TARGET_AVX2
+#include "bpath_kernels_inc.h"
+
+#define BP_K_TAG avx512
+#define BP_K_TIER BP_TIER_AVX512
+#define BP_K_ATTR BPATH_TARGET_AVX512
+#include "bpath_kernels_inc.h"
+#endif
+
+// ---- Adaptive executor selection & validation -----------------------------
+
+static int bp_label_quant_ok(weight_t x, uint64_t scale) {
+  double q = (double)x * (double)scale + 0.5;
+  return (q >= 0.0) && (q < 0x1p64);
 }
 
-static DMMSY_ALWAYS_INLINE void bp_heap_pop(BPathWS *ws, node_t *hlen,
-                                            weight_t *out_d, node_t *out_v) {
-  weight_t *hd = ws->h_d;
-  node_t *hv = ws->h_v;
-  *out_d = hd[0];
-  *out_v = hv[0];
-  node_t sz = --(*hlen);
-  if (sz == 0)
-    return;
-  weight_t ld = hd[sz];
-  node_t lv = hv[sz];
-  node_t i = 0;
-  for (;;) {
-    node_t c = (i << 2) + 1u;
-    if (c >= sz)
-      break;
-    node_t best = c;
-    weight_t bd = hd[c];
-    node_t end = c + 4u;
-    if (end > sz)
-      end = sz;
-    for (node_t j = c + 1u; j < end; j++) {
-      if (hd[j] < bd) {
-        bd = hd[j];
-        best = j;
+static int bp_ring_precision_ok(const BPathGraphCache *gc, const CSRGraph *g,
+                                weight_t dmax, weight_t budget, int bounded) {
+  weight_t reach = dmax + (weight_t)g->n * gc->max_w;
+  if (bounded && budget < reach)
+    reach = budget;
+#ifdef BPATH_WEIGHT_FLOAT
+  return ((double)reach * (double)gc->scale < 0x1p21);
+#else
+  return ((double)reach * (double)gc->scale < 0x1p50);
+#endif
+}
+
+typedef struct {
+  weight_t min_seed_d;
+  weight_t max_seed_d;
+  node_t unique_targets;
+  int any_neg_seed;
+  int all_int_seeds;
+  int dial_seeds_ok;
+} BPathSeedSummary;
+
+static bpath_status bp_validate_args(BPathWS *ws, const CSRGraph *g,
+                                     const node_t *src, const weight_t *seed_d,
+                                     node_t len_src, const bpath_opts *opts,
+                                     BPathSeedSummary *sum) {
+  if (len_src == 0u)
+    return BPATH_ERR_NO_SEEDS;
+  if (src == NULL)
+    return BPATH_ERR_NULL_SEEDS;
+  if (isnan(opts->budget))
+    return BPATH_ERR_BAD_BUDGET;
+  if (opts->len_targets > 0u && opts->targets == NULL)
+    return BPATH_ERR_NULL_TARGETS;
+
+  sum->min_seed_d = WEIGHT_MAX;
+  sum->max_seed_d = (weight_t)0.0;
+  sum->any_neg_seed = 0;
+  sum->all_int_seeds = 1;
+  sum->dial_seeds_ok = 1;
+
+  // Fast O(1) single-seed path avoids allocating/touching ws->seed.stamp.
+  if (len_src == 1u) {
+    node_t s = src[0];
+    if (s >= g->n)
+      return BPATH_ERR_BAD_SOURCE;
+    weight_t sd = (seed_d != NULL) ? seed_d[0] : (weight_t)0.0;
+    if (!isnan(sd) && sd != WEIGHT_MAX) {
+      sd = bpath_canon_zero(sd);
+      sum->min_seed_d = sd;
+      if (sd > sum->max_seed_d)
+        sum->max_seed_d = sd;
+      if (sd < (weight_t)0.0) {
+        sum->any_neg_seed = 1;
+        sum->all_int_seeds = 0;
+        sum->dial_seeds_ok = 0;
+      } else if (!bpath_is_exact_int_f64((double)sd)) {
+        sum->all_int_seeds = 0;
       }
     }
-    if (ld <= bd)
-      break;
-    hd[i] = bd;
-    hv[i] = hv[best];
-    i = best;
-  }
-  hd[i] = ld;
-  hv[i] = lv;
-}
-
-static DMMSY_ALWAYS_INLINE void run_heap4_impl(BPathWS *ws, const CSRGraph *g,
-                                               const node_t *src,
-                                               node_t len_src, BPathCtx *ctx,
-                                               int is_sparse, int has_root,
-                                               int has_stop) {
-  bpath_ensure_heap(ws, len_src + 64u);
-  node_t hlen = 0;
-  const node_t *offset = g->offset;
-  const Edge *edges = g->edges;
-  const weight_t budget = ctx->budget;
-  const int bounded = ctx->bounded;
-  const int exclusive = ctx->exclusive;
-  const int prune = ctx->prune;
-
-  for (node_t i = 0; i < len_src; i++) {
-    node_t s = src[i];
-    weight_t ds = ctx_get_d(ctx, s, is_sparse);
-    if (ds == WEIGHT_MAX || !bpath_in_budget(ds, budget, bounded, exclusive))
-      continue;
-    bp_heap_push(ws, &hlen, ds, s);
-  }
-
-  while (hlen > 0) {
-    weight_t du;
-    node_t u;
-    bp_heap_pop(ws, &hlen, &du, &u);
-    if (du != ctx_get_d(ctx, u, is_sparse))
-      continue;
-    if (ctx_on_settle(ws, ctx, u, du, is_sparse, has_stop))
-      break;
-    if (prune && bpath_prune_skip(du, ws->minw[u], budget, bounded, exclusive))
-      continue;
-    node_t rt_u = has_root ? ctx->root[u] : NODE_MAX;
-    node_t u_end = offset[u + 1];
-    for (node_t i = offset[u]; i < u_end; i++) {
-      node_t v = edges[i].v;
-      weight_t nd = du + edges[i].w;
-      if (nd < ctx_get_d(ctx, v, is_sparse) &&
-          bpath_in_budget(nd, budget, bounded, exclusive)) {
-        ctx_set_state(ctx, v, nd, u, rt_u, is_sparse, has_root);
-        bp_heap_push(ws, &hlen, nd, v);
-      }
-    }
-  }
-}
-
-// ---- Executor 1: Two-level occupancy-bitmap Dial ring --------------------
-
-static int cmp_bp_seed(const void *a, const void *b) {
-  uint64_t qa = ((const BPathSeedEnt *)a)->q;
-  uint64_t qb = ((const BPathSeedEnt *)b)->q;
-  return (qa > qb) - (qa < qb);
-}
-
-static DMMSY_ALWAYS_INLINE node_t bp_dial_next_occ(const BPathWS *ws,
-                                                   node_t b) {
-  const uint32_t bit = b & 63u;
-  uint64_t w0 = ws->occ0[b >> 6];
-  if (bit < 63u)
-    w0 &= ~((2ull << bit) - 1u);
-  else
-    w0 = 0;
-  if (w0)
-    return ((b >> 6) << 6) | (uint32_t)dmmsy_ctz64(w0);
-
-  const uint32_t w1 = (b >> 6) >> 6;
-  const uint32_t b1 = (b >> 6) & 63u;
-  const node_t nw0m = ws->occ0_words - 1u;
-  const node_t nw1m = ws->occ1_words - 1u;
-  for (uint32_t turn = 0; turn <= ws->occ1_words; turn++) {
-    uint32_t j = (w1 + turn) & (uint32_t)nw1m;
-    uint64_t s = ws->occ1[j];
-    if (turn == 0) {
-      if (b1 < 63u)
-        s &= ~((2ull << b1) - 1u);
-      else
-        s = 0;
-    }
-    if (s) {
-      uint32_t wi =
-          (((uint32_t)j << 6) + (uint32_t)dmmsy_ctz64(s)) & (uint32_t)nw0m;
-      uint64_t ww = ws->occ0[wi];
-      if (ww)
-        return (wi << 6) | (uint32_t)dmmsy_ctz64(ww);
-    }
-  }
-  return NODE_MAX;
-}
-
-static DMMSY_ALWAYS_INLINE void bp_dial_push(BPathWS *ws, BPathCtx *ctx,
-                                             node_t v, uint64_t q) {
-  if (q < ws->cur_q || q - ws->cur_q > (uint64_t)ws->ring_mask) {
-    ctx->window_overflow = 1;
-    return;
-  }
-  node_t b = (node_t)(q & ws->ring_mask);
-  node_t idx;
-  if (ws->free_head != 0) {
-    idx = ws->free_head;
-    ws->free_head = ws->pushes[idx].next;
   } else {
-    if (ws->push_cnt >= ws->push_cap) {
-      ws->push_cap *= 2u;
-      ws->pushes = (BPathDialNode *)xrealloc(
-          ws->pushes, sizeof(BPathDialNode) * ((size_t)ws->push_cap + 1u));
-    }
-    idx = ws->push_cnt++;
-  }
-  ws->pushes[idx].node = v;
-  node_t prev = ws->bucket_head[b];
-  ws->pushes[idx].next = prev;
-  if (prev == 0) {
-    ws->bucket_q[b] = q;
-    ws->occ0[b >> 6] |= (1ull << (b & 63u));
-    ws->occ1[(b >> 6) >> 6] |= (1ull << ((b >> 6) & 63u));
-  }
-  ws->bucket_head[b] = idx;
-  ws->live++;
-}
-
-// O(remaining occupied buckets) cleanup after an early stop so the next call
-// sees an empty ring without paying an O(R) memset.
-static void bp_dial_cleanup(BPathWS *ws) {
-  for (node_t j = 0; j < ws->occ1_words; j++) {
-    uint64_t s = ws->occ1[j];
-    while (s) {
-      uint32_t b1 = dmmsy_ctz64(s);
-      s &= s - 1u;
-      node_t wi = (j << 6) | b1;
-      uint64_t w = ws->occ0[wi];
-      while (w) {
-        uint32_t b0 = dmmsy_ctz64(w);
-        w &= w - 1u;
-        ws->bucket_head[(wi << 6) | b0] = 0;
-      }
-      ws->occ0[wi] = 0;
-    }
-    ws->occ1[j] = 0;
-  }
-  ws->live = 0;
-  ws->free_head = 0;
-  ws->push_cnt = 1;
-}
-
-static DMMSY_ALWAYS_INLINE void run_dial2_impl(BPathWS *ws, const CSRGraph *g,
-                                               const node_t *src,
-                                               node_t len_src, BPathCtx *ctx,
-                                               int is_sparse, int has_root,
-                                               int has_stop) {
-  bpath_ensure_dial(ws, g->n, g->m);
-  bpath_dial_set_ring(ws, ws->prep_ring_size);
-
-  const uint64_t scale = ws->scale;
-  const node_t mask = ws->ring_mask;
-  const node_t *offset = g->offset;
-  const Edge *edges = g->edges;
-  const weight_t budget = ctx->budget;
-  const int bounded = ctx->bounded;
-  const int exclusive = ctx->exclusive;
-  const int prune = ctx->prune;
-
-  ws->push_cnt = 1;
-  ws->free_head = 0;
-  ws->live = 0;
-
-  if (len_src > ws->seed_cap) {
-    ws->seed_cap = len_src;
-    ws->seed_buf = (BPathSeedEnt *)xrealloc(ws->seed_buf, sizeof(BPathSeedEnt) *
-                                                              (size_t)len_src);
-  }
-  BPathSeedEnt *se = ws->seed_buf;
-  node_t ns = 0;
-  for (node_t i = 0; i < len_src; i++) {
-    node_t s = src[i];
-    weight_t ds = ctx_get_d(ctx, s, is_sparse);
-    if (ds == WEIGHT_MAX || !bpath_in_budget(ds, budget, bounded, exclusive))
-      continue;
-    se[ns].v = s;
-    se[ns].q = (uint64_t)((double)ds * (double)scale + 0.5);
-    ns++;
-  }
-  if (ns == 0)
-    return;
-  if (ns > 1)
-    qsort(se, (size_t)ns, sizeof(BPathSeedEnt), cmp_bp_seed);
-
-  uint64_t cur = se[0].q;
-  ws->cur_q = cur;
-  node_t si = 0;
-  while (si < ns && se[si].q == cur) {
-    bp_dial_push(ws, ctx, se[si].v, cur);
-    si++;
-  }
-
-  int stopped = 0;
-  for (;;) {
-    node_t b = (node_t)(cur & mask);
-    node_t *head = ws->bucket_head + b;
-    while (*head != 0) {
-      node_t p = *head;
-      node_t u = ws->pushes[p].node;
-      *head = ws->pushes[p].next;
-      ws->pushes[p].next = ws->free_head;
-      ws->free_head = p;
-      ws->live--;
-
-      weight_t du = ctx_get_d(ctx, u, is_sparse);
-      uint64_t q = (uint64_t)((double)du * (double)scale + 0.5);
-      if (q != cur)
-        continue;
-
-      if (ctx_on_settle(ws, ctx, u, du, is_sparse, has_stop)) {
-        stopped = 1;
-        break;
-      }
-      if (prune &&
-          bpath_prune_skip(du, ws->minw[u], budget, bounded, exclusive))
-        continue;
-      node_t rt_u = has_root ? ctx->root[u] : NODE_MAX;
-      node_t u_end = offset[u + 1];
-      for (node_t i = offset[u]; i < u_end; i++) {
-        node_t v = edges[i].v;
-        weight_t nd = du + edges[i].w;
-        if (nd < ctx_get_d(ctx, v, is_sparse) &&
-            bpath_in_budget(nd, budget, bounded, exclusive)) {
-          ctx_set_state(ctx, v, nd, u, rt_u, is_sparse, has_root);
-          bp_dial_push(ws, ctx, v,
-                       (uint64_t)((double)nd * (double)scale + 0.5));
-          if (ctx->window_overflow) {
-            stopped = 1;
-            break;
-          }
-        }
-      }
-      if (stopped)
-        break;
-    }
-
-    if (stopped) {
-      bp_dial_cleanup(ws);
-      return;
-    }
-
-    ws->occ0[b >> 6] &= ~(1ull << (b & 63u));
-    if (ws->occ0[b >> 6] == 0)
-      ws->occ1[(b >> 6) >> 6] &= ~(1ull << ((b >> 6) & 63u));
-
-    if (ws->live == 0 && si >= ns)
-      break;
-
-    node_t nb = bp_dial_next_occ(ws, b);
-    uint64_t nq = (nb != NODE_MAX) ? ws->bucket_q[nb] : UINT64_MAX;
-    if (si < ns && se[si].q < nq)
-      nq = se[si].q;
-    if (nq == UINT64_MAX)
-      break;
-    cur = nq;
-    ws->cur_q = cur;
-    while (si < ns && se[si].q <= cur) {
-      bp_dial_push(ws, ctx, se[si].v, se[si].q);
-      si++;
-    }
-  }
-}
-
-// ---- Executor 2: Base-16 IEEE-754 monotone Radix Heap --------------------
-
-static DMMSY_ALWAYS_INLINE void bp_rbkt_push(BPathRadixBkt *bk, uint64_t key,
-                                             node_t v) {
-  if (bk->len == bk->cap) {
-    node_t ncap = bk->cap ? bk->cap * 2u : 16u;
-    bk->e =
-        (BPathRadixEnt *)xrealloc(bk->e, sizeof(BPathRadixEnt) * (size_t)ncap);
-    bk->cap = ncap;
-  }
-  bk->e[bk->len].key = key;
-  bk->e[bk->len].v = v;
-  bk->len++;
-}
-
-static DMMSY_ALWAYS_INLINE void bp_rbkt_reserve(BPathRadixBkt *bk, node_t add) {
-  node_t need = bk->len + add;
-  if (need <= bk->cap)
-    return;
-  node_t ncap = bk->cap ? bk->cap * 2u : 16u;
-  while (ncap < need)
-    ncap *= 2u;
-  bk->e =
-      (BPathRadixEnt *)xrealloc(bk->e, sizeof(BPathRadixEnt) * (size_t)ncap);
-  bk->cap = ncap;
-}
-
-static DMMSY_ALWAYS_INLINE void bp_r16_push(BPathWS *ws, uint64_t key,
-                                            node_t v) {
-  assert(key >= ws->r16_last && "radix16 monotonicity violated");
-  if (key == ws->r16_last) {
-    bp_rbkt_push(&ws->r16_b0, key, v);
-    return;
-  }
-  uint32_t g = dmmsy_bsr64(key ^ ws->r16_last) >> 2;
-  uint32_t dig = (uint32_t)((key >> (g << 2)) & 15u);
-  assert(g < 16u && dig > 0u && dig < 16u);
-  bp_rbkt_push(&ws->r16_bkt[(g << 4) | dig], key, v);
-  ws->r16_dmask[g] |= (uint16_t)(1u << dig);
-  ws->r16_gmask |= (uint16_t)(1u << g);
-}
-
-static void bp_r16_clear(BPathWS *ws) {
-  ws->r16_b0.len = 0;
-  for (uint32_t gm = ws->r16_gmask; gm; gm &= gm - 1u) {
-    uint32_t gi = dmmsy_ctz64((uint64_t)gm);
-    for (uint32_t dm = ws->r16_dmask[gi]; dm; dm &= dm - 1u) {
-      uint32_t di = dmmsy_ctz64((uint64_t)dm);
-      ws->r16_bkt[(gi << 4) | di].len = 0;
-    }
-    ws->r16_dmask[gi] = 0;
-  }
-  ws->r16_gmask = 0;
-  ws->r16_last = 0ull;
-}
-
-static DMMSY_ALWAYS_INLINE void run_radix16_impl(BPathWS *ws, const CSRGraph *g,
-                                                 const node_t *src,
-                                                 node_t len_src, BPathCtx *ctx,
-                                                 int is_sparse, int has_root,
-                                                 int has_stop) {
-  const node_t *offset = g->offset;
-  const Edge *edges = g->edges;
-  const weight_t budget = ctx->budget;
-  const int bounded = ctx->bounded;
-  const int exclusive = ctx->exclusive;
-  const int prune = ctx->prune;
-
-  bp_r16_clear(ws);
-  for (node_t i = 0; i < len_src; i++) {
-    node_t s = src[i];
-    weight_t ds = ctx_get_d(ctx, s, is_sparse);
-    if (ds == WEIGHT_MAX || !bpath_in_budget(ds, budget, bounded, exclusive))
-      continue;
-    bp_r16_push(ws, bpath_weight_to_ord64(ds), s);
-  }
-
-  for (;;) {
-    node_t u;
-    weight_t du;
-    if (ws->r16_b0.len > 0) {
-      BPathRadixEnt top = ws->r16_b0.e[--ws->r16_b0.len];
-      u = top.v;
-      du = ctx_get_d(ctx, u, is_sparse);
-      if (top.key != bpath_weight_to_ord64(du))
-        continue;
-    } else {
-      if (ws->r16_gmask == 0)
-        break;
-      uint32_t gi = dmmsy_ctz64((uint64_t)ws->r16_gmask);
-      uint32_t di = dmmsy_ctz64((uint64_t)ws->r16_dmask[gi]);
-      ws->r16_dmask[gi] &= (uint16_t)~(1u << di);
-      if (ws->r16_dmask[gi] == 0)
-        ws->r16_gmask &= (uint16_t)~(1u << gi);
-
-      BPathRadixBkt *bk = &ws->r16_bkt[(gi << 4) | di];
-      node_t len = bk->len;
-      if (len == 1u) {
-        BPathRadixEnt only = bk->e[0];
-        bk->len = 0;
-        u = only.v;
-        du = ctx_get_d(ctx, u, is_sparse);
-        if (only.key != bpath_weight_to_ord64(du))
-          continue;
-        ws->r16_last = only.key;
-      } else {
-        uint64_t min_k = UINT64_MAX;
-        uint64_t max_k = 0ull;
-        weight_t min_du = WEIGHT_MAX;
-        node_t min_idx = 0;
-        node_t live = 0;
-        for (node_t i = 0; i < len; i++) {
-          uint64_t k = bk->e[i].key;
-          node_t v = bk->e[i].v;
-          weight_t dv = ctx_get_d(ctx, v, is_sparse);
-          if (k != bpath_weight_to_ord64(dv))
-            continue;
-          bk->e[live].key = k;
-          bk->e[live].v = v;
-          if (live == 0 || k < min_k) {
-            min_k = k;
-            min_du = dv;
-            min_idx = live;
-          }
-          if (live == 0 || k > max_k)
-            max_k = k;
-          live++;
-        }
-        bk->len = 0;
-        if (live == 0)
-          continue;
-        ws->r16_last = min_k;
-        u = bk->e[min_idx].v;
-        du = min_du;
-        if (live > 1u) {
-          bk->e[min_idx] = bk->e[live - 1u];
-          node_t rem = live - 1u;
-          if (min_k == max_k) {
-            bp_rbkt_reserve(&ws->r16_b0, rem);
-            memcpy(ws->r16_b0.e + ws->r16_b0.len, bk->e,
-                   sizeof(BPathRadixEnt) * (size_t)rem);
-            ws->r16_b0.len += rem;
-          } else {
-            for (node_t i = 0; i < rem; i++)
-              bp_r16_push(ws, bk->e[i].key, bk->e[i].v);
-          }
+    uint32_t sgen = bpath_gen_next(&ws->seed, g->n);
+    for (node_t i = 0; i < len_src; i++) {
+      node_t s = src[i];
+      if (s >= g->n)
+        return BPATH_ERR_BAD_SOURCE;
+      if (ws->seed.stamp[s] == sgen)
+        return BPATH_ERR_DUPLICATE_SEEDS;
+      ws->seed.stamp[s] = sgen;
+      weight_t sd = (seed_d != NULL) ? seed_d[i] : (weight_t)0.0;
+      if (!isnan(sd) && sd != WEIGHT_MAX) {
+        sd = bpath_canon_zero(sd);
+        if (sd < sum->min_seed_d)
+          sum->min_seed_d = sd;
+        if (sd > sum->max_seed_d)
+          sum->max_seed_d = sd;
+        if (sd < (weight_t)0.0) {
+          sum->any_neg_seed = 1;
+          sum->all_int_seeds = 0;
+          sum->dial_seeds_ok = 0;
+        } else if (sum->all_int_seeds && !bpath_is_exact_int_f64((double)sd)) {
+          sum->all_int_seeds = 0;
         }
       }
     }
+  }
 
-    if (ctx_on_settle(ws, ctx, u, du, is_sparse, has_stop)) {
-      bp_r16_clear(ws);
-      return;
-    }
-    if (prune && bpath_prune_skip(du, ws->minw[u], budget, bounded, exclusive))
-      continue;
-    node_t rt_u = has_root ? ctx->root[u] : NODE_MAX;
-    node_t u_end = offset[u + 1];
-    for (node_t i = offset[u]; i < u_end; i++) {
-      node_t v = edges[i].v;
-      weight_t nd = du + edges[i].w;
-      if (nd < ctx_get_d(ctx, v, is_sparse) &&
-          bpath_in_budget(nd, budget, bounded, exclusive)) {
-        ctx_set_state(ctx, v, nd, u, rt_u, is_sparse, has_root);
-        bp_r16_push(ws, bpath_weight_to_ord64(nd), v);
+  node_t unique_t = 0;
+  if (opts->len_targets > 0u) {
+    uint32_t tgen = bpath_gen_next(&ws->tgt, g->n);
+    for (node_t i = 0; i < opts->len_targets; i++) {
+      node_t t = opts->targets[i];
+      if (t >= g->n)
+        return BPATH_ERR_BAD_TARGET;
+      if (ws->tgt.stamp[t] != tgen) {
+        ws->tgt.stamp[t] = tgen;
+        unique_t++;
       }
     }
   }
+  sum->unique_targets = unique_t;
+  return BPATH_OK;
 }
 
-// ---- Executor 3: Base-2 IEEE-754 monotone Radix Heap ---------------------
-// 65 compact bucket headers fit in ~1 KiB of L1 cache, preventing L1/L2
-// thrashing on graphs with 10^7 nodes and 15+ decades of weight spread.
-
-static DMMSY_ALWAYS_INLINE void bp_r2_push(BPathWS *ws, uint64_t key,
-                                           node_t v) {
-  assert(key >= ws->r2_last && "radix2 monotonicity violated");
-  if (key == ws->r2_last) {
-    bp_rbkt_push(&ws->r2_bkt[0], key, v);
-    return;
-  }
-  uint32_t b = dmmsy_bsr64(key ^ ws->r2_last) + 1u;
-  assert(b >= 1u && b <= 64u);
-  bp_rbkt_push(&ws->r2_bkt[b], key, v);
-  ws->r2_nonempty |= (1ull << (b - 1u));
-}
-
-static void bp_r2_clear(BPathWS *ws) {
-  ws->r2_bkt[0].len = 0;
-  for (uint64_t m = ws->r2_nonempty; m; m &= m - 1u) {
-    uint32_t b = dmmsy_ctz64(m) + 1u;
-    ws->r2_bkt[b].len = 0;
-  }
-  ws->r2_nonempty = 0ull;
-  ws->r2_last = 0ull;
-}
-
-static DMMSY_ALWAYS_INLINE void run_radix2_impl(BPathWS *ws, const CSRGraph *g,
-                                                const node_t *src,
-                                                node_t len_src, BPathCtx *ctx,
-                                                int is_sparse, int has_root,
-                                                int has_stop) {
-  const node_t *offset = g->offset;
-  const Edge *edges = g->edges;
-  const weight_t budget = ctx->budget;
-  const int bounded = ctx->bounded;
-  const int exclusive = ctx->exclusive;
-  const int prune = ctx->prune;
-
-  bp_r2_clear(ws);
-  for (node_t i = 0; i < len_src; i++) {
-    node_t s = src[i];
-    weight_t ds = ctx_get_d(ctx, s, is_sparse);
-    if (ds == WEIGHT_MAX || !bpath_in_budget(ds, budget, bounded, exclusive))
-      continue;
-    bp_r2_push(ws, bpath_weight_to_ord64(ds), s);
-  }
-
-  for (;;) {
-    node_t u;
-    weight_t du;
-    if (ws->r2_bkt[0].len > 0) {
-      BPathRadixEnt top = ws->r2_bkt[0].e[--ws->r2_bkt[0].len];
-      u = top.v;
-      du = ctx_get_d(ctx, u, is_sparse);
-      if (top.key != bpath_weight_to_ord64(du))
-        continue;
-    } else {
-      if (ws->r2_nonempty == 0ull)
-        break;
-      uint32_t bit = dmmsy_ctz64(ws->r2_nonempty);
-      ws->r2_nonempty &= ws->r2_nonempty - 1u;
-      BPathRadixBkt *bk = &ws->r2_bkt[bit + 1u];
-      node_t len = bk->len;
-      if (len == 1u) {
-        BPathRadixEnt only = bk->e[0];
-        bk->len = 0;
-        u = only.v;
-        du = ctx_get_d(ctx, u, is_sparse);
-        if (only.key != bpath_weight_to_ord64(du))
-          continue;
-        ws->r2_last = only.key;
-      } else {
-        uint64_t min_k = UINT64_MAX;
-        uint64_t max_k = 0ull;
-        weight_t min_du = WEIGHT_MAX;
-        node_t min_idx = 0;
-        node_t live = 0;
-        for (node_t i = 0; i < len; i++) {
-          uint64_t k = bk->e[i].key;
-          node_t v = bk->e[i].v;
-          weight_t dv = ctx_get_d(ctx, v, is_sparse);
-          if (k != bpath_weight_to_ord64(dv))
-            continue;
-          bk->e[live].key = k;
-          bk->e[live].v = v;
-          if (live == 0 || k < min_k) {
-            min_k = k;
-            min_du = dv;
-            min_idx = live;
-          }
-          if (live == 0 || k > max_k)
-            max_k = k;
-          live++;
-        }
-        bk->len = 0;
-        if (live == 0)
-          continue;
-        ws->r2_last = min_k;
-        u = bk->e[min_idx].v;
-        du = min_du;
-        if (live > 1u) {
-          bk->e[min_idx] = bk->e[live - 1u];
-          node_t rem = live - 1u;
-          if (min_k == max_k) {
-            bp_rbkt_reserve(&ws->r2_bkt[0], rem);
-            memcpy(ws->r2_bkt[0].e + ws->r2_bkt[0].len, bk->e,
-                   sizeof(BPathRadixEnt) * (size_t)rem);
-            ws->r2_bkt[0].len += rem;
-          } else {
-            for (node_t i = 0; i < rem; i++)
-              bp_r2_push(ws, bk->e[i].key, bk->e[i].v);
-          }
-        }
-      }
-    }
-
-    if (ctx_on_settle(ws, ctx, u, du, is_sparse, has_stop)) {
-      bp_r2_clear(ws);
-      return;
-    }
-    if (prune && bpath_prune_skip(du, ws->minw[u], budget, bounded, exclusive))
-      continue;
-    node_t rt_u = has_root ? ctx->root[u] : NODE_MAX;
-    node_t u_end = offset[u + 1];
-    for (node_t i = offset[u]; i < u_end; i++) {
-      node_t v = edges[i].v;
-      weight_t nd = du + edges[i].w;
-      if (nd < ctx_get_d(ctx, v, is_sparse) &&
-          bpath_in_budget(nd, budget, bounded, exclusive)) {
-        ctx_set_state(ctx, v, nd, u, rt_u, is_sparse, has_root);
-        bp_r2_push(ws, bpath_weight_to_ord64(nd), v);
-      }
-    }
-  }
-}
-
-// ---- Adaptive executor selection -----------------------------------------
-
-static uint8_t bpath_select_executor(const BPathWS *ws, const CSRGraph *g,
-                                     const weight_t *seed_d, node_t len_src,
-                                     const bpath_opts *opts, int is_sparse,
-                                     int has_stop) {
+static uint8_t bp_select_executor(const BPathGraphCache *gc, const CSRGraph *g,
+                                  const BPathSeedSummary *sum,
+                                  const bpath_opts *opts, int is_sparse,
+                                  int has_stop, int *out_dial_exact_order) {
   const uint32_t fl = opts->flags;
   const int bounded = (opts->budget < BPATH_UNBOUNDED);
 
-  // Inspect caller seed labels for Dial compatibility.
-  int dial_seeds_ok = ws->ring_ok;
-  int all_seeds_int = 1;
-  weight_t dmax = 0.0;
-  if (seed_d != NULL) {
-    for (node_t i = 0; i < len_src; i++) {
-      weight_t sd = seed_d[i];
-      if (sd == WEIGHT_MAX)
-        continue;
-      if (isnan(sd) || sd < (weight_t)0.0) {
-        dial_seeds_ok = 0;
-        all_seeds_int = 0;
-        break;
-      }
-      if (floor((double)sd) != (double)sd)
-        all_seeds_int = 0;
-      if (dial_seeds_ok && !bpath_label_quant_ok(sd, ws->scale))
-        dial_seeds_ok = 0;
-      if (sd > dmax)
-        dmax = sd;
-    }
-  }
+  int dial_seeds_ok = gc->ring_ok && sum->dial_seeds_ok;
+  if (dial_seeds_ok && !bp_label_quant_ok(sum->max_seed_d, gc->scale))
+    dial_seeds_ok = 0;
   if (dial_seeds_ok &&
-      !bpath_ring_precision_ok(ws, g, dmax, opts->budget, bounded))
+      !bp_ring_precision_ok(gc, g, sum->max_seed_d, opts->budget, bounded))
     dial_seeds_ok = 0;
 
-  // Exact single-pop monotonicity on Dial requires scale == 1 and exact
-  // integral labels so two distinct distances never share a bucket.
   int dial_exact_order =
-      (dial_seeds_ok && ws->all_int && all_seeds_int && ws->scale == 1u);
+      (dial_seeds_ok && gc->all_int && sum->all_int_seeds && gc->scale == 1u);
+  *out_dial_exact_order = dial_exact_order;
 
   if (fl & BPATH_FORCE_HEAP)
     return BPATH_EXEC_HEAP4;
@@ -1273,161 +998,71 @@ static uint8_t bpath_select_executor(const BPathWS *ws, const CSRGraph *g,
   if (fl & BPATH_FORCE_RADIX16)
     return BPATH_EXEC_RADIX16;
   if (fl & BPATH_FORCE_DIAL) {
-    if (dial_seeds_ok && (!is_sparse && !has_stop ? 1 : dial_exact_order))
+    if (dial_seeds_ok && ((!is_sparse && !has_stop) || dial_exact_order))
       return BPATH_EXEC_DIAL2;
     return BPATH_EXEC_RADIX16;
   }
 
-  // Tiny cardinality cap: 4-ary heap has minimal setup overhead.
-  if (opts->max_settled > 0 && opts->max_settled <= BP_SMALL_K_CUTOFF)
+  if (opts->max_settled > 0u && opts->max_settled <= BP_SMALL_K_CUTOFF)
     return BPATH_EXEC_HEAP4;
 
-  // Sparse or early-stopped queries require strict monotone single-pop order.
   if (is_sparse || has_stop) {
     if (dial_exact_order && g->n > 256u)
       return BPATH_EXEC_DIAL2;
     if (g->n <= BP_SMALL_N_CUTOFF)
       return BPATH_EXEC_HEAP4;
-    if (g->n >= BP_RADIX2_N_CUTOFF && ws->min_pos_w > (weight_t)0.0 &&
-        (double)ws->max_w / (double)ws->min_pos_w >= 1e6)
+    if (g->n >= BP_RADIX2_N_CUTOFF && gc->min_pos_w > (weight_t)0.0 &&
+        (double)gc->max_w / (double)gc->min_pos_w >= 1e6)
       return BPATH_EXEC_RADIX2;
     return BPATH_EXEC_RADIX16;
   }
 
-  // Dense full-budget / unbounded queries:
-  // 1. Exact integer ring wins from small n up to 10M+.
   if (dial_exact_order)
     return BPATH_EXEC_DIAL2;
-
-  // 2. Tiny graphs on continuous/real weights: 4-ary heap avoids setup cost.
   if (g->n <= BP_SMALL_N_CUTOFF)
     return BPATH_EXEC_HEAP4;
-
-  // 3. Moderate-spread uniform reals that fit the ring safely: Dial2 wins
-  //    2.5-3.7x against 4-ary heap Dijkstra. Use max_w / mean_weight (rather
-  //    than min_pos_w, which is noisy from a single small uniform draw).
-  if (dial_seeds_ok && (ws->max_w == (weight_t)0.0 ||
-                        (g->mean_weight > (weight_t)0.0 &&
-                         (double)ws->max_w / (double)g->mean_weight <= 1e4)))
-    return BPATH_EXEC_DIAL2;
-
-  // 4. Ultra-wide exponential spread at large n: Base-2 Radix keeps all 65
-  //    buckets L1-resident.
-  if (g->n >= BP_RADIX2_N_CUTOFF && ws->min_pos_w > (weight_t)0.0 &&
-      (double)ws->max_w / (double)ws->min_pos_w >= 1e6)
+  if (g->n >= BP_RADIX2_N_CUTOFF && gc->min_pos_w > (weight_t)0.0 &&
+      (double)gc->max_w / (double)gc->min_pos_w >= 1e6)
     return BPATH_EXEC_RADIX2;
-
-  // 5. General fallback: Base-16 IEEE-754 monotone Radix Heap.
   return BPATH_EXEC_RADIX16;
 }
 
-static void bpath_dispatch(BPathWS *ws, const CSRGraph *g, const node_t *src,
-                           node_t len_src, BPathCtx *ctx, uint8_t exec,
-                           int is_sparse, int has_root, int has_stop) {
-  if (!is_sparse && !has_root && !has_stop) {
-    // Hot dense path (e.g. SSSP or unbounded/budgeted multi-source without
-    // root_out/targets/K): compile-time constants strip all extra checks.
-    switch (exec) {
-    case BPATH_EXEC_HEAP4:
-      run_heap4_impl(ws, g, src, len_src, ctx, 0, 0, 0);
-      return;
-    case BPATH_EXEC_DIAL2:
-      run_dial2_impl(ws, g, src, len_src, ctx, 0, 0, 0);
-      return;
-    case BPATH_EXEC_RADIX2:
-      run_radix2_impl(ws, g, src, len_src, ctx, 0, 0, 0);
-      return;
-    default:
-      run_radix16_impl(ws, g, src, len_src, ctx, 0, 0, 0);
-      return;
-    }
-  }
-  if (!is_sparse) {
-    switch (exec) {
-    case BPATH_EXEC_HEAP4:
-      run_heap4_impl(ws, g, src, len_src, ctx, 0, has_root, has_stop);
-      return;
-    case BPATH_EXEC_DIAL2:
-      run_dial2_impl(ws, g, src, len_src, ctx, 0, has_root, has_stop);
-      return;
-    case BPATH_EXEC_RADIX2:
-      run_radix2_impl(ws, g, src, len_src, ctx, 0, has_root, has_stop);
-      return;
-    default:
-      run_radix16_impl(ws, g, src, len_src, ctx, 0, has_root, has_stop);
-      return;
-    }
-  }
-  // Sparse mode (always tracks pr & root internally for bpath_entry output).
-  switch (exec) {
-  case BPATH_EXEC_HEAP4:
-    run_heap4_impl(ws, g, src, len_src, ctx, 1, 1, has_stop);
+static void bp_dispatch_tier(uint8_t tier, BPathWS *ws, const CSRGraph *g,
+                             const BPathGraphCache *gc, const node_t *src,
+                             node_t len_src, BPathCtx *ctx, uint8_t exec,
+                             uint64_t init_last, int is_sparse, int has_root,
+                             int has_stop, int is_signed) {
+  switch (tier) {
+  case BPATH_K_SCALAR:
+    dispatch_scalar(ws, g, gc, src, len_src, ctx, exec, init_last, is_sparse,
+                    has_root, has_stop, is_signed);
     return;
-  case BPATH_EXEC_DIAL2:
-    run_dial2_impl(ws, g, src, len_src, ctx, 1, 1, has_stop);
+  case BPATH_K_SWAR:
+    dispatch_swar(ws, g, gc, src, len_src, ctx, exec, init_last, is_sparse,
+                  has_root, has_stop, is_signed);
     return;
-  case BPATH_EXEC_RADIX2:
-    run_radix2_impl(ws, g, src, len_src, ctx, 1, 1, has_stop);
+  case BPATH_K_SWAR_PIPE:
+    dispatch_swar_pipe(ws, g, gc, src, len_src, ctx, exec, init_last, is_sparse,
+                       has_root, has_stop, is_signed);
     return;
+#if BPATH_HAVE_X86_TARGET_ATTR
+  case BPATH_K_AVX2:
+    dispatch_avx2(ws, g, gc, src, len_src, ctx, exec, init_last, is_sparse,
+                  has_root, has_stop, is_signed);
+    return;
+  case BPATH_K_AVX512:
+    dispatch_avx512(ws, g, gc, src, len_src, ctx, exec, init_last, is_sparse,
+                    has_root, has_stop, is_signed);
+    return;
+#endif
   default:
-    run_radix16_impl(ws, g, src, len_src, ctx, 1, 1, has_stop);
+    dispatch_simd128(ws, g, gc, src, len_src, ctx, exec, init_last, is_sparse,
+                     has_root, has_stop, is_signed);
     return;
   }
 }
 
-// ---- shared validation & setup -------------------------------------------
-
-static bpath_status bpath_validate_args(BPathWS *ws, const CSRGraph *g,
-                                        const node_t *src,
-                                        const weight_t *seed_d, node_t len_src,
-                                        const bpath_opts *opts,
-                                        node_t *out_unique_targets) {
-  (void)seed_d;
-  if (len_src == 0)
-    return BPATH_ERR_NO_SEEDS;
-  if (src == NULL)
-    return BPATH_ERR_NULL_SEEDS;
-  if (isnan(opts->budget))
-    return BPATH_ERR_BAD_BUDGET;
-  if (opts->len_targets > 0 && opts->targets == NULL)
-    return BPATH_ERR_NULL_TARGETS;
-
-  // Fast O(1) path for single-source calls; O(|S|) generation-stamped dedup
-  // when multiple seeds are supplied.
-  if (len_src == 1u) {
-    if (src[0] >= g->n)
-      return BPATH_ERR_BAD_SOURCE;
-  } else {
-    bpath_ensure_seed_stamp(ws);
-    uint32_t sgen = ws->seed_gen;
-    for (node_t i = 0; i < len_src; i++) {
-      node_t s = src[i];
-      if (s >= g->n)
-        return BPATH_ERR_BAD_SOURCE;
-      if (ws->seed_stamp[s] == sgen)
-        return BPATH_ERR_DUPLICATE_SEEDS;
-      ws->seed_stamp[s] = sgen;
-    }
-  }
-
-  // O(|T|) target validation & deduplication via generation stamp.
-  node_t unique_t = 0;
-  if (opts->len_targets > 0) {
-    bpath_ensure_tgt_stamp(ws);
-    uint32_t tgen = ws->tgt_gen;
-    for (node_t i = 0; i < opts->len_targets; i++) {
-      node_t t = opts->targets[i];
-      if (t >= g->n)
-        return BPATH_ERR_BAD_TARGET;
-      if (ws->tgt_stamp[t] != tgen) {
-        ws->tgt_stamp[t] = tgen;
-        unique_t++;
-      }
-    }
-  }
-  *out_unique_targets = unique_t;
-  return BPATH_OK;
-}
+// ---- Core dense / sparse / P2P drivers ------------------------------------
 
 static bpath_status bpath_solve_run(dmmsy_workspace *owner, const CSRGraph *g,
                                     const node_t *src, const weight_t *seed_d,
@@ -1441,13 +1076,12 @@ static bpath_status bpath_solve_run(dmmsy_workspace *owner, const CSRGraph *g,
   assert(dmmsy_graph_ok(g) && "malformed CSR: see dmmsy_graph_ok");
 
   bpath_opts opts = opts_in ? *opts_in : bpath_opts_default();
-  if (g->n == 0)
+  if (g->n == 0u)
     return BPATH_ERR_BAD_SOURCE;
 
-  BPathWS *ws = get_bpath_ws(owner, g->n, g->m);
-  node_t unique_t = 0;
-  bpath_status vst =
-      bpath_validate_args(ws, g, src, seed_d, len_src, &opts, &unique_t);
+  BPathWS *ws = bpath_ws_acquire(owner, g->n);
+  BPathSeedSummary sum;
+  bpath_status vst = bp_validate_args(ws, g, src, seed_d, len_src, &opts, &sum);
   if (vst != BPATH_OK)
     return vst;
 
@@ -1455,32 +1089,92 @@ static bpath_status bpath_solve_run(dmmsy_workspace *owner, const CSRGraph *g,
   const int exclusive = ((opts.flags & BPATH_BOUND_EXCLUSIVE) != 0u);
   const int prune = ((opts.flags & BPATH_PRUNE_MINW) != 0u) && bounded;
   const int has_root = (root_out != NULL);
-  const int has_stop = (opts.max_settled > 0 || unique_t > 0);
+  const int has_stop = (opts.max_settled > 0u || sum.unique_targets > 0u);
+  const uint8_t tier = bp_resolve_kernel(opts.flags);
+
+  BPathGraphCache *gc = bpath_prepare_graph(ws, g, prune);
+  int dial_exact_order = 0;
+  uint8_t exec =
+      bp_select_executor(gc, g, &sum, &opts, 0, has_stop, &dial_exact_order);
+
+  // If no finite seed exists, fill outputs and return immediately.
+  if (sum.min_seed_d == WEIGHT_MAX) {
+    for (node_t i = 0; i < g->n; i++)
+      d_out[i] = WEIGHT_MAX;
+    if (pr_out != NULL)
+      memset(pr_out, 0xFF, sizeof(node_t) * (size_t)g->n);
+    if (root_out != NULL)
+      memset(root_out, 0xFF, sizeof(node_t) * (size_t)g->n);
+    if (res_out != NULL) {
+      res_out->settled_count = 0u;
+      res_out->boundary = opts.budget;
+      res_out->executor_used = exec;
+      res_out->early_stopped = 0u;
+    }
+    return BPATH_OK;
+  }
+
+#if !defined(BPATH_NODE_64) && !defined(BPATH_WEIGHT_FLOAT)
+  // Pure-u32 integer Dial2 dense fast path (4 B dist_u32 + 8 B nbr_vw + SIMD
+  // write-out). Skipped when BPATH_KERNEL_SCALAR is explicitly requested.
+  if (exec == BPATH_EXEC_DIAL2 && dial_exact_order && gc->nbr_vw_valid &&
+      tier != BPATH_K_SCALAR && !bounded && !has_stop && !prune &&
+      g->n <= (node_t)INT32_MAX &&
+      ((double)sum.max_seed_d + (double)g->n * (double)gc->max_w) <
+          (double)INT32_MAX) {
+    node_t settled = 0;
+    switch (tier) {
+    case BPATH_K_SWAR:
+      settled = run_dial_u32_dense_swar(ws, g, gc, src, seed_d, len_src, d_out,
+                                        pr_out, root_out);
+      break;
+    case BPATH_K_SWAR_PIPE:
+      settled = run_dial_u32_dense_swar_pipe(ws, g, gc, src, seed_d, len_src,
+                                             d_out, pr_out, root_out);
+      break;
+#if BPATH_HAVE_X86_TARGET_ATTR
+    case BPATH_K_AVX2:
+      settled = run_dial_u32_dense_avx2(ws, g, gc, src, seed_d, len_src, d_out,
+                                        pr_out, root_out);
+      break;
+    case BPATH_K_AVX512:
+      settled = run_dial_u32_dense_avx512(ws, g, gc, src, seed_d, len_src,
+                                          d_out, pr_out, root_out);
+      break;
+#endif
+    default:
+      settled = run_dial_u32_dense_simd128(ws, g, gc, src, seed_d, len_src,
+                                           d_out, pr_out, root_out);
+      break;
+    }
+    if (res_out != NULL) {
+      res_out->settled_count = settled;
+      res_out->boundary = opts.budget;
+      res_out->executor_used = BPATH_EXEC_DIAL2;
+      res_out->early_stopped = 0u;
+    }
+    return BPATH_OK;
+  }
+#endif
 
   // Zero-copy initialization directly into caller output buffers.
   for (node_t i = 0; i < g->n; i++)
     d_out[i] = WEIGHT_MAX;
-  if (pr_out != NULL) {
-    for (node_t i = 0; i < g->n; i++)
-      pr_out[i] = NODE_MAX;
-  }
-  if (root_out != NULL) {
-    for (node_t i = 0; i < g->n; i++)
-      root_out[i] = NODE_MAX;
-  }
+  if (pr_out != NULL)
+    memset(pr_out, 0xFF, sizeof(node_t) * (size_t)g->n);
+  if (root_out != NULL)
+    memset(root_out, 0xFF, sizeof(node_t) * (size_t)g->n);
   for (node_t i = 0; i < len_src; i++) {
     node_t s = src[i];
     weight_t sd = (seed_d != NULL) ? seed_d[i] : (weight_t)0.0;
     if (isnan(sd))
       sd = WEIGHT_MAX;
+    else
+      sd = bpath_canon_zero(sd);
     d_out[s] = sd;
     if (sd != WEIGHT_MAX && root_out != NULL)
       root_out[s] = s;
   }
-
-  bpath_prepare(ws, g, prune);
-  uint8_t exec =
-      bpath_select_executor(ws, g, seed_d, len_src, &opts, 0, has_stop);
 
   BPathCtx ctx;
   memset(&ctx, 0, sizeof(ctx));
@@ -1488,16 +1182,20 @@ static bpath_status bpath_solve_run(dmmsy_workspace *owner, const CSRGraph *g,
   ctx.pr = pr_out;
   ctx.root = root_out;
   ctx.last_settled = opts.budget;
-  ctx.remaining_targets = unique_t;
+  ctx.remaining_targets = sum.unique_targets;
   ctx.stop_any_target = ((opts.flags & BPATH_STOP_ANY_TARGET) != 0u);
-  ctx.has_targets = (unique_t > 0);
+  ctx.has_targets = (sum.unique_targets > 0u);
   ctx.max_settled = opts.max_settled;
   ctx.budget = opts.budget;
   ctx.bounded = bounded;
   ctx.exclusive = exclusive;
   ctx.prune = prune;
 
-  bpath_dispatch(ws, g, src, len_src, &ctx, exec, 0, has_root, has_stop);
+  uint64_t init_last = sum.any_neg_seed ? bpath_weight_to_ord64(sum.min_seed_d)
+                                        : bpath_pos_to_ord64(sum.min_seed_d);
+
+  bp_dispatch_tier(tier, ws, g, gc, src, len_src, &ctx, exec, init_last, 0,
+                   has_root, has_stop, sum.any_neg_seed);
 
   if (res_out != NULL) {
     res_out->settled_count = ctx.settled_cnt;
@@ -1515,66 +1213,83 @@ static bpath_status bpath_sparse_run(dmmsy_workspace *owner, const CSRGraph *g,
                                      node_t *out_len, bpath_result *res_out) {
   if (g == NULL)
     return BPATH_ERR_NULL_GRAPH;
-  if (out_buf == NULL && out_cap > 0)
+  if (out_buf == NULL && out_cap > 0u)
     return BPATH_ERR_NULL_OUT;
   assert(dmmsy_graph_ok(g) && "malformed CSR: see dmmsy_graph_ok");
 
   bpath_opts opts = opts_in ? *opts_in : bpath_opts_default();
-  if (g->n == 0)
+  if (g->n == 0u)
     return BPATH_ERR_BAD_SOURCE;
 
-  BPathWS *ws = get_bpath_ws(owner, g->n, g->m);
-  node_t unique_t = 0;
-  bpath_status vst =
-      bpath_validate_args(ws, g, src, seed_d, len_src, &opts, &unique_t);
+  BPathWS *ws = bpath_ws_acquire(owner, g->n);
+  BPathSeedSummary sum;
+  bpath_status vst = bp_validate_args(ws, g, src, seed_d, len_src, &opts, &sum);
   if (vst != BPATH_OK)
     return vst;
 
   const int bounded = (opts.budget < BPATH_UNBOUNDED);
   const int exclusive = ((opts.flags & BPATH_BOUND_EXCLUSIVE) != 0u);
   const int prune = ((opts.flags & BPATH_PRUNE_MINW) != 0u) && bounded;
-  const int has_stop = (opts.max_settled > 0 || unique_t > 0);
+  const int has_stop = (opts.max_settled > 0u || sum.unique_targets > 0u);
+  const uint8_t tier = bp_resolve_kernel(opts.flags);
 
   // O(1) generation increment replaces O(n) distance array initialization.
-  bpath_ensure_sparse(ws);
-  uint32_t gen = ws->sp_gen;
+  uint32_t gen = bpath_sparse_next(&ws->sp, g->n);
   for (node_t i = 0; i < len_src; i++) {
     node_t s = src[i];
     weight_t sd = (seed_d != NULL) ? seed_d[i] : (weight_t)0.0;
     if (isnan(sd) || sd == WEIGHT_MAX)
       continue;
-    if (!bpath_in_budget(sd, opts.budget, bounded, exclusive))
+    sd = bpath_canon_zero(sd);
+    if (!bp_in_budget(sd, opts.budget, bounded, exclusive))
       continue;
-    ws->sp_stamp[s] = gen;
-    ws->sp_d[s] = sd;
-    ws->sp_pr[s] = NODE_MAX;
-    ws->sp_root[s] = s;
+    ws->sp.stamp[s] = gen;
+    ws->sp.d[s] = sd;
+    ws->sp.pr[s] = NODE_MAX;
+    ws->sp.root[s] = s;
   }
 
-  bpath_prepare(ws, g, prune);
+  BPathGraphCache *gc = bpath_prepare_graph(ws, g, prune);
+  int dial_exact_order = 0;
   uint8_t exec =
-      bpath_select_executor(ws, g, seed_d, len_src, &opts, 1, has_stop);
+      bp_select_executor(gc, g, &sum, &opts, 1, has_stop, &dial_exact_order);
+
+  if (sum.min_seed_d == WEIGHT_MAX) {
+    if (out_len != NULL)
+      *out_len = 0u;
+    if (res_out != NULL) {
+      res_out->settled_count = 0u;
+      res_out->boundary = opts.budget;
+      res_out->executor_used = exec;
+      res_out->early_stopped = 0u;
+    }
+    return BPATH_OK;
+  }
 
   BPathCtx ctx;
   memset(&ctx, 0, sizeof(ctx));
-  ctx.d = ws->sp_d;
-  ctx.pr = ws->sp_pr;
-  ctx.root = ws->sp_root;
-  ctx.stamp = ws->sp_stamp;
+  ctx.d = ws->sp.d;
+  ctx.pr = ws->sp.pr;
+  ctx.root = ws->sp.root;
+  ctx.stamp = ws->sp.stamp;
   ctx.gen = gen;
   ctx.out_buf = out_buf;
   ctx.out_cap = out_cap;
   ctx.last_settled = opts.budget;
-  ctx.remaining_targets = unique_t;
+  ctx.remaining_targets = sum.unique_targets;
   ctx.stop_any_target = ((opts.flags & BPATH_STOP_ANY_TARGET) != 0u);
-  ctx.has_targets = (unique_t > 0);
+  ctx.has_targets = (sum.unique_targets > 0u);
   ctx.max_settled = opts.max_settled;
   ctx.budget = opts.budget;
   ctx.bounded = bounded;
   ctx.exclusive = exclusive;
   ctx.prune = prune;
 
-  bpath_dispatch(ws, g, src, len_src, &ctx, exec, 1, 1, has_stop);
+  uint64_t init_last = sum.any_neg_seed ? bpath_weight_to_ord64(sum.min_seed_d)
+                                        : bpath_pos_to_ord64(sum.min_seed_d);
+
+  bp_dispatch_tier(tier, ws, g, gc, src, len_src, &ctx, exec, init_last, 1, 1,
+                   has_stop, sum.any_neg_seed);
 
   if (out_len != NULL)
     *out_len = (out_buf != NULL) ? ctx.out_cnt : ctx.settled_cnt;
@@ -1589,7 +1304,81 @@ static bpath_status bpath_sparse_run(dmmsy_workspace *owner, const CSRGraph *g,
   return BPATH_OK;
 }
 
-// ---- Public entry points -------------------------------------------------
+static bpath_status bpath_shortest_path_run(dmmsy_workspace *owner,
+                                            const CSRGraph *g, node_t start,
+                                            node_t goal, node_t *path_buf,
+                                            node_t path_cap,
+                                            bpath_path_result *out) {
+  if (g == NULL)
+    return BPATH_ERR_NULL_GRAPH;
+  if (out == NULL)
+    return BPATH_ERR_NULL_OUT;
+  if (path_buf == NULL && path_cap > 0u)
+    return BPATH_ERR_NULL_OUT;
+  assert(dmmsy_graph_ok(g) && "malformed CSR: see dmmsy_graph_ok");
+  if (start >= g->n)
+    return BPATH_ERR_BAD_SOURCE;
+  if (goal >= g->n)
+    return BPATH_ERR_BAD_TARGET;
+
+  if (start == goal) {
+    out->found = 1;
+    out->dist = (weight_t)0.0;
+    out->path_len = 1u;
+    if (path_buf != NULL) {
+      if (path_cap < 1u)
+        return BPATH_ERR_TRUNCATED;
+      path_buf[0] = start;
+    }
+    return BPATH_OK;
+  }
+
+  BPathWS *ws = bpath_ws_acquire(owner, g->n);
+  BPathGraphCache *gc = bpath_prepare_graph(ws, g, 0);
+
+#if !defined(BPATH_NODE_64) && !defined(BPATH_WEIGHT_FLOAT)
+  if (gc->nbr_vw_valid && gc->all_int && gc->ring_ok && gc->scale == 1u &&
+      g->n <= (node_t)INT32_MAX &&
+      (double)g->n * (double)gc->max_w < (double)INT32_MAX) {
+    uint8_t tier = bpath_max_supported_tier();
+#if BPATH_HAVE_X86_TARGET_ATTR
+    if (tier == BPATH_K_AVX512)
+      return run_p2p_dial_u32_avx512(ws, g, gc, start, goal, path_buf, path_cap,
+                                     out);
+    if (tier == BPATH_K_AVX2)
+      return run_p2p_dial_u32_avx2(ws, g, gc, start, goal, path_buf, path_cap,
+                                   out);
+#endif
+    (void)tier;
+    return run_p2p_dial_u32_simd128(ws, g, gc, start, goal, path_buf, path_cap,
+                                    out);
+  }
+#else
+  (void)gc;
+#endif
+
+  bpath_opts opts = bpath_opts_default();
+  opts.targets = &goal;
+  opts.len_targets = 1u;
+  opts.flags = BPATH_STOP_ANY_TARGET;
+  bpath_status st =
+      bpath_sparse_run(owner, g, &start, NULL, 1u, &opts, NULL, 0u, NULL, NULL);
+  if (st != BPATH_OK)
+    return st;
+
+  if (ws->sp.gen == 0u || ws->sp.stamp[goal] != ws->sp.gen) {
+    out->found = 0;
+    out->dist = WEIGHT_MAX;
+    out->path_len = 0u;
+    return BPATH_OK;
+  }
+  out->found = 1;
+  out->dist = ws->sp.d[goal];
+  return bpath_reconstruct_forward(ws->sp.pr, start, goal, path_buf, path_cap,
+                                   &out->path_len);
+}
+
+// ---- Public entry points --------------------------------------------------
 
 bpath_status bpath_solve_ws(bpath_workspace *ws, const bpath_graph *g,
                             const node_t *src, const weight_t *seed_d,
@@ -1631,6 +1420,24 @@ bpath_status bpath_query_sparse(const bpath_graph *g, const node_t *src,
                           opts, out_buf, out_cap, out_len, res_out);
 }
 
+int bpath_sparse_node_ws(const bpath_workspace *ws, node_t v, weight_t *d_out,
+                         node_t *pr_out, node_t *root_out) {
+  if (ws == NULL)
+    return 0;
+  const BPathWS *b = (const BPathWS *)dmmsy_ws_get_const(ws, DMMSY_SLOT_BPATH);
+  if (b == NULL || b->sp.gen == 0u || v >= b->sp.cap)
+    return 0;
+  if (b->sp.stamp[v] != b->sp.gen)
+    return 0;
+  if (d_out != NULL)
+    *d_out = b->sp.d[v];
+  if (pr_out != NULL)
+    *pr_out = b->sp.pr[v];
+  if (root_out != NULL)
+    *root_out = b->sp.root[v];
+  return 1;
+}
+
 bpath_status bpath_sssp_ws(bpath_workspace *ws, const bpath_graph *g,
                            node_t src, weight_t *d_out, node_t *pr_out) {
   if (ws == NULL)
@@ -1643,4 +1450,19 @@ bpath_status bpath_sssp(const bpath_graph *g, node_t src, weight_t *d_out,
                         node_t *pr_out) {
   return bpath_solve_run(dmmsy_ws_thread_or(NULL), g, &src, NULL, 1u, NULL,
                          d_out, pr_out, NULL, NULL);
+}
+
+bpath_status bpath_shortest_path_ws(bpath_workspace *ws, const bpath_graph *g,
+                                    node_t start, node_t goal, node_t *path_buf,
+                                    node_t path_cap, bpath_path_result *out) {
+  if (ws == NULL)
+    return BPATH_ERR_NULL_WORKSPACE;
+  return bpath_shortest_path_run(ws, g, start, goal, path_buf, path_cap, out);
+}
+
+bpath_status bpath_shortest_path(const bpath_graph *g, node_t start,
+                                 node_t goal, node_t *path_buf, node_t path_cap,
+                                 bpath_path_result *out) {
+  return bpath_shortest_path_run(dmmsy_ws_thread_or(NULL), g, start, goal,
+                                 path_buf, path_cap, out);
 }

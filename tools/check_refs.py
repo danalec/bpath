@@ -29,8 +29,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PERF = ROOT / "docs" / "PERFORMANCE.md"
 PAPER = ROOT / "paper" / "bpath.tex"
-SCAN = ["README.md", "docs/PERFORMANCE.md", "CONTRIBUTING.md", "CHANGELOG.md",
-        "dial/README.md"]
+SCAN = ["README.md", "FAQ.md", "docs/PERFORMANCE.md", "CONTRIBUTING.md",
+        "CHANGELOG.md", "dial/README.md"]
 
 
 def perf_sections():

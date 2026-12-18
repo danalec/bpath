@@ -39,7 +39,7 @@ Set-Location $root
 # the two largest files in it and the "zero warnings" condition never
 # covered either. The list is CMakeLists.txt's DMMSY_SOURCES, in the same
 # order.
-$srcs = 'src\common.c', 'src\dijkstra.c', 'src\dmmsy_opt.c', 'src\dmmsy_res.c', 'src\dmmsy_bound.c', 'src\bpath_dial.c', 'src\duan7.c', 'src\bpath.c', 'src\workspace.c', 'src\benchmark.c'
+$srcs = 'src\common.c', 'src\dijkstra.c', 'src\dmmsy_opt.c', 'src\dmmsy_res.c', 'src\dmmsy_bound.c', 'src\bpath_dial.c', 'src\duan7.c', 'src\bpath.c', 'src\bpath_astar.c', 'src\bpath_routing.c', 'src\bpath_compact.c', 'src\workspace.c', 'src\benchmark.c'
 $dialTest = 'dial\tests\test_dial.c'
 $fail = 0
 
@@ -185,7 +185,7 @@ if ($vcvars) {
 # hardening brings its own main, so benchmark.c is excluded and the engine
 # sources are listed without it.
 $libSrcs = @('src\common.c', 'src\dijkstra.c', 'src\dmmsy_opt.c', 'src\dmmsy_res.c',
-             'src\dmmsy_bound.c', 'src\bpath_dial.c', 'src\duan7.c', 'src\bpath.c', 'src\workspace.c')
+             'src\dmmsy_bound.c', 'src\bpath_dial.c', 'src\duan7.c', 'src\bpath.c', 'src\bpath_astar.c', 'src\bpath_routing.c', 'src\bpath_compact.c', 'src\workspace.c')
 $typeSweep = @(
   @{ name = 'default (double/u32)'; defs = @() },
   @{ name = 'BPATH_WEIGHT_FLOAT';  defs = @('-DBPATH_WEIGHT_FLOAT') },

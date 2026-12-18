@@ -4,12 +4,39 @@
   "configurePresets": [
     {
       "name": "release",
-      "displayName": "Release (-O3 -march=native, NDEBUG)",
+      "displayName": "Release (Clang + LLD + Fat LTO + -march=native)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/cmake-release",
       "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_C_FLAGS": "-march=native"
+        "CMAKE_C_FLAGS": "-march=native",
+        "BPATH_USE_LLD": "ON",
+        "BPATH_LTO": "ON"
+      }
+    },
+    {
+      "name": "release-portable",
+      "displayName": "Release Portable (Clang + LLD + Fat LTO, runtime SIMD)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/cmake-release-portable",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_BUILD_TYPE": "Release",
+        "BPATH_USE_LLD": "ON",
+        "BPATH_LTO": "ON"
+      }
+    },
+    {
+      "name": "release-gcc",
+      "displayName": "Release GCC (GCC + Fat LTO + -march=native)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/cmake-release-gcc",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_FLAGS": "-march=native",
+        "BPATH_LTO": "ON"
       }
     },
     {
@@ -46,17 +73,22 @@
     },
     {
       "name": "bench",
-      "displayName": "Benchmark (-O3 -march=native, all rigs)",
+      "displayName": "Benchmark (Clang + LLD + Fat LTO + -march=native, all rigs)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/cmake-bench",
       "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_C_FLAGS": "-march=native"
+        "CMAKE_C_FLAGS": "-march=native",
+        "BPATH_USE_LLD": "ON",
+        "BPATH_LTO": "ON"
       }
     }
   ],
   "buildPresets": [
     { "name": "release", "configurePreset": "release" },
+    { "name": "release-portable", "configurePreset": "release-portable" },
+    { "name": "release-gcc", "configurePreset": "release-gcc" },
     { "name": "debug", "configurePreset": "debug" },
     { "name": "asan", "configurePreset": "asan" },
     { "name": "ubsan", "configurePreset": "ubsan" },
@@ -66,6 +98,11 @@
     {
       "name": "check",
       "configurePreset": "debug",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
       "output": { "outputOnFailure": true }
     },
     {

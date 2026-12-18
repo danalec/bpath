@@ -1,9 +1,9 @@
 {
   "title": "bpath: Span-Independent and Exact Bucket Queues for Bounded Multi-Source Relaxation",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "doi": "10.5281/zenodo.25328477",
   "upload_type": "software",
-  "publication_date": "2026-12-17",
+  "publication_date": "2026-12-18",
   "license": "Apache-2.0",
   "access_right": "open",
   "creators": [
@@ -29,7 +29,10 @@
     "C99",
     "Lean 4",
     "formal verification",
-    "algorithm engineering"
+    "algorithm engineering",
+    "ALT landmarks",
+    "time-dependent routing",
+    "SIMD"
   ],
-  "description": "<p><strong>bpath</strong> (bounded paths) is a C99/C11 shortest-path and generalized bounded multi-source solver combining a two-level occupancy-bitmap circular Dial ring, a Base-16 IEEE-754 monotone Radix Heap fallback, generation-stamped sublinear sparse queries, and same-budget pivot composition, with 34 machine-checked theorems in Lean 4 (zero <code>sorry</code>).</p><p>This archive includes the full C/C++ implementation, Lean 4 formalization, raw logs across dual Linux hosts and five real-world DIMACS/OSM/SNAP networks vs. Boost.Graph and Boost.Heap, single-command artifact reproduction (<code>./reproduce.sh</code>, <code>Dockerfile</code>), the full 34-page preprint (<code>paper/bpath.pdf</code>), and the compact conference edition (<code>paper/bpath_conference.pdf</code>).</p>"
+  "description": "<p><strong>bpath</strong> (bounded paths) is a C99/C11 shortest-path, goal-directed routing, and generalized bounded multi-source solver combining a lean 3-level occupancy-bitmap circular Dial ring (with pure-<code>uint32_t</code> and 8 B/arc SWAR integer fast paths), a Base-16 IEEE-754 monotone Radix Heap, runtime <code>CPUID</code>/<code>XGETBV</code> SIMD kernel dispatch (<code>AVX-512VL</code>, <code>AVX2</code>, <code>SSE2</code>/<code>NEON</code>, <code>SWAR</code>), generation-stamped sublinear sparse queries, peripheral <code>ALT</code>/<code>Bi-ALT</code> landmark search, periodic FIFO time-dependent &amp; arc-state turn-restricted routing, an 8 B/arc <code>float32</code> continental compact mode, and same-budget pivot composition, with 34 machine-checked theorems in Lean 4 (zero <code>sorry</code>).</p><p>This archive includes the full C/C++ implementation, Lean 4 formalization, raw logs across dual Linux hosts and five real-world DIMACS/OSM/SNAP networks vs. Boost.Graph and Boost.Heap, single-command artifact reproduction (<code>./reproduce.sh</code>, <code>Dockerfile</code>), the full 34-page preprint (<code>paper/bpath.pdf</code>), and the compact conference edition (<code>paper/bpath_conference.pdf</code>).</p>"
 }

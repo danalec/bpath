@@ -946,8 +946,9 @@ same `BMSP(G, S, B)` contract:
    and reading `bk->e[0..rem-1]` in a single pass with direct min pop is
    structurally alias-free.
 3. **Lean 4 verification (`lean/Check.lean`)**: `tools/check_lean_axioms.py`
-   audits all `26` theorems across `Bms.lean`, `Prune.lean`, `Compose.lean`,
-   `Rounds.lean`, and `Radix.lean` against Lean's three standard axioms only.
+   audits all `34` theorems across `Bms.lean`, `Prune.lean`, `Compose.lean`,
+   `Rounds.lean`, `Radix.lean`, and `Bpath.lean` against Lean's three standard
+   axioms only.
 4. **Full-regime verification (`results/runs/probe_radix16_opt_2026-12-14.txt`)**:
    All `26` `(regime, deg, n)` rows achieve bit-exact parity against
    `dijkstra_ref`; for `n >= 10^4`, `bpath` beats `dijkstra_ref` `3.74–4.49×`

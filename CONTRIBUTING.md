@@ -217,8 +217,8 @@ corrected, the correction is a visible blockquote, not a silent edit.
   should produce no diff. If it does, the config is the thing to discuss.
 - Public APIs and their contracts live in `include/bpath.h` and
   `include/common.h`. Anything shared only
-  between translation units goes in `src/dmmsy_internal.h` and stays out of
-  the public headers.
+  between translation units goes in `src/dmmsy_internal.h` or
+  `src/bpath_internal.h` and stays out of the public headers.
 
 ## Tests
 
@@ -238,11 +238,12 @@ Eight suites, all expected to pass before a commit lands:
 `ctest --preset check` runs all of them.
 
 The two decomposition gates are the ones a change to `src/duan7.c` has to
-answer for. `duan7_completeness` replays a fixed trial set against the true
-distances and counts the sets a level returns incomplete; the count is a
-known deviation, held to a measured baseline, and a change that moves it is a
-change the baseline has to follow deliberately — in the same commit, with the
-new number in the commit message. `duan7_cap_refusal` builds the library with
+answer for. `duan7_completeness` replays a fixed 120-trial set across all six
+weight regimes against the true distances and enforces **`0` incomplete sets**
+(`incomplete_u = 0`, `incomplete_base = 0`, `incomplete_seeds = 0`, established
+in the December 2026 port resolution — see `docs/THEORY_AUDIT.md` §15); any
+change that moves the count above zero fails the gate and must be answered for
+explicitly. `duan7_cap_refusal` builds the library with
 the level's iteration cap lowered far enough for a graph to hit it, and
 checks that the engine refuses the short answer instead of returning it.
 

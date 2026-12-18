@@ -59,6 +59,12 @@ void *dmmsy_ws_get(dmmsy_workspace *ws, int slot) {
   return ws->slot[slot];
 }
 
+const void *dmmsy_ws_get_const(const dmmsy_workspace *ws, int slot) {
+  if (ws == NULL || slot < 0 || slot >= DMMSY_SLOT_COUNT)
+    return NULL;
+  return ws->slot[slot];
+}
+
 void dmmsy_ws_put(dmmsy_workspace *ws, int slot, void *p,
                   void (*dtor)(void *)) {
   if (ws == NULL || slot < 0 || slot >= DMMSY_SLOT_COUNT)

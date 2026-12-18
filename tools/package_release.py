@@ -177,7 +177,8 @@ def build_tex_bundle(
             if not bbl_path.exists() or bbl_path.stat().st_size == 0:
                 raise SystemExit(f"FAIL: missing generated {stem}.bbl")
         else:
-            bbl_path = None
+            pre_bbl = PAPER_DIR / f"{stem}.bbl"
+            bbl_path = pre_bbl if (pre_bbl.exists() and pre_bbl.stat().st_size > 0) else None
 
         # Write clean flat arXiv/conference archive (no .aux/.blg/.log/.out/.pdf).
         include_files: list[tuple[str, bytes]] = [
@@ -286,10 +287,10 @@ def write_guide(ver: str, out_dir: Path, artifacts: list[Path]) -> Path:
             "",
             "## 3. Journal (ACM JEA / MPC) & Conference (SIAM ALENEX / SEA / ESA Track B)",
             "",
-            "- **ACM JEA / Mathematical Programming Computation**: submit `paper/bpath.pdf` (34 pages) or package `bpath-arxiv-v0.1.0.tar.gz` once accepted for production.",
+            f"- **ACM JEA / Mathematical Programming Computation**: submit `paper/bpath.pdf` (34 pages) or package `bpath-arxiv-v{ver}.tar.gz` once accepted for production.",
             "- **SIAM ALENEX / SEA / ESA Track B**:",
             "  - `paper/bpath_conference.pdf` has an **8-page main body** (12 pages total including Bibliography + Appendices A–B), giving comfortable headroom under 12–15 page conference limits even after switching to `lipics-v2021` or `ltexpprt`.",
-            "  - For camera-ready templates, swap lines 6–8 in `paper/bpath_conference.tex` and upload `bpath-conference-v0.1.0.tar.gz` alongside the Zenodo DOI for Artifact Evaluation (*Available* & *Reusable*).",
+            f"  - For camera-ready templates, swap lines 6–8 in `paper/bpath_conference.tex` and upload `bpath-conference-v{ver}.tar.gz` alongside the Zenodo DOI for Artifact Evaluation (*Available* & *Reusable*).",
             "",
         ]
     )

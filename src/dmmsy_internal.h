@@ -27,6 +27,7 @@ typedef enum {
 } dmmsy_slot;
 
 void *dmmsy_ws_get(dmmsy_workspace *ws, int slot);
+const void *dmmsy_ws_get_const(const dmmsy_workspace *ws, int slot);
 // Stores p and takes ownership of it. Anything the slot already held is
 // released through its own destructor first, so replacing an occupant cannot
 // leak and a caller must not free the old one itself -- doing both is a

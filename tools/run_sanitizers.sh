@@ -30,7 +30,7 @@ OUT=build/san
 # missing from it until the decomposition landed. Without dmmsy_bound.c the
 # benchmark does not link (it calls ssp_dmssy); without duan7.c a source
 # that no sanitizer ever sees is a source nothing has checked.
-LIB="src/common.c src/dijkstra.c src/dmmsy_opt.c src/dmmsy_res.c src/dmmsy_bound.c src/bpath_dial.c src/duan7.c src/bpath.c src/workspace.c"
+LIB="src/common.c src/dijkstra.c src/dmmsy_opt.c src/dmmsy_res.c src/dmmsy_bound.c src/bpath_dial.c src/duan7.c src/bpath.c src/bpath_astar.c src/bpath_routing.c src/bpath_compact.c src/workspace.c"
 SAN="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
 FLAGS="-std=c99 -O1 -g -Wall -Wextra"
 

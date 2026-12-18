@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use bpath or its accompanying formalization, please cite it as below."
 title: "bpath: Span-Independent and Exact Bucket Queues for Bounded Multi-Source Relaxation"
-version: "0.1.0"
-date-released: "2026-12-17"
+version: "0.2.0"
+date-released: "2026-12-18"
 doi: "10.5281/zenodo.25328477"
 url: "https://doi.org/10.5281/zenodo.25328477"
 license: "Apache-2.0"
@@ -14,9 +14,16 @@ authors:
     affiliation: "Independent Researcher"
 keywords:
   - shortest-paths
+  - bounded-multi-source
+  - isochrones
+  - voronoi
   - dijkstra
   - dial-bucket-queue
   - radix-heap
+  - alt-landmarks
+  - time-dependent-routing
+  - c99
+  - simd
   - lean4
   - formal-verification
 preferred-citation:

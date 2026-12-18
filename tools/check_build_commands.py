@@ -37,8 +37,16 @@ ENGINES = {
     "src/dijkstra.c",
     "src/bpath_dial.c",
     "src/bpath.c",
+    "src/bpath_astar.c",
+    "src/bpath_routing.c",
+    "src/bpath_compact.c",
     "src/dmmsy_opt.c",
     "src/dmmsy_res.c",
+}
+V02_MODULES = {
+    "src/bpath_astar.c",
+    "src/bpath_routing.c",
+    "src/bpath_compact.c",
 }
 NEEDED_WITH = {"src/common.c", "src/workspace.c"}
 # Two mains in one link is the other way a documented command fails.
@@ -88,6 +96,13 @@ def check_command(line: str, where: str) -> None:
                 f"the link fails on dmmsy_ws_get / dmmsy_check_single\n"
                 f"    {line.strip()[:120]}"
             )
+
+    if (srcs & V02_MODULES) and ("src/bpath.c" not in srcs):
+        failures.append(
+            f"{where}: v0.2 module listed without src/bpath.c -> "
+            f"shared BPathWS / SIMD tier helpers will be undefined\n"
+            f"    {line.strip()[:120]}"
+        )
 
     # two mains?
     tests = {t for t in MAIN_TESTS if t.replace("\\", "/") in line.replace("\\", "/")}

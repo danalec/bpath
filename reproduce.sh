@@ -89,7 +89,8 @@ if [[ "$MODE" == "--verify" ]]; then
     mkdir -p build/ae_ext
     ext_srcs=(
       src/common.c src/bpath_dial.c src/dijkstra.c src/dmmsy_bound.c
-      src/dmmsy_opt.c src/dmmsy_res.c src/duan7.c src/bpath.c src/workspace.c
+      src/dmmsy_opt.c src/dmmsy_res.c src/duan7.c src/bpath.c
+      src/bpath_astar.c src/bpath_routing.c src/bpath_compact.c src/workspace.c
     )
     objs=()
     for s in "${ext_srcs[@]}"; do
@@ -155,26 +156,29 @@ echo "==> [1/4] Building Release preset..."
 cmake --preset release
 cmake --build --preset release -j"$(nproc 2>/dev/null || echo 4)"
 
-BENCH_EXE="$(find build/release -maxdepth 2 -type f -name 'bench*' -executable | head -n1)"
+BENCH_EXE="$(find build/cmake-release -maxdepth 2 -type f -name 'bench*' -executable | head -n1)"
 if [[ -z "$BENCH_EXE" ]]; then
-  echo "FATAL: release bench executable not found under build/release" >&2
+  echo "FATAL: release bench executable not found under build/cmake-release" >&2
   exit 1
 fi
 
 echo "==> [2/4] Running canonical benchmark via tools/run_bench.py (preserving results/benchmark_data.csv)..."
 python3 tools/run_bench.py --core 1 --exe "$BENCH_EXE" --tag "ae_${TS}"
 
-echo "==> [3/4] Running probe_bpath, probe_radix, and 4-variant probe_ablation..."
-PROBE_BPATH="$(find build/release -maxdepth 2 -type f -name 'probe_bpath*' -executable | head -n1)"
-PROBE_RADIX="$(find build/release -maxdepth 2 -type f -name 'probe_radix*' -executable | head -n1)"
+echo "==> [3/4] Running probe_bpath, probe_v02, probe_radix, and 4-variant probe_ablation..."
+PROBE_BPATH="$(find build/cmake-release -maxdepth 2 -type f -name 'probe_bpath*' -executable | head -n1)"
+PROBE_V02="$(find build/cmake-release -maxdepth 2 -type f -name 'probe_v02*' -executable | head -n1)"
+PROBE_RADIX="$(find build/cmake-release -maxdepth 2 -type f -name 'probe_radix*' -executable | head -n1)"
 run_pinned "$PROBE_BPATH" > "$OUT_DIR/probe_bpath.txt"
+run_pinned "$PROBE_V02" --quick > "$OUT_DIR/probe_v02.txt"
 run_pinned "$PROBE_RADIX" > "$OUT_DIR/probe_radix.txt"
 
 cc="$(find_cc)"
 mkdir -p build/ae_ablation
 abl_srcs=(
   src/common.c src/bpath_dial.c src/dijkstra.c src/dmmsy_bound.c
-  src/dmmsy_opt.c src/dmmsy_res.c src/duan7.c src/bpath.c src/workspace.c
+  src/dmmsy_opt.c src/dmmsy_res.c src/duan7.c src/bpath.c
+  src/bpath_astar.c src/bpath_routing.c src/bpath_compact.c src/workspace.c
 )
 {
   echo "# ae_ablation tag=${TS}"

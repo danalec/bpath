@@ -10,6 +10,80 @@ what a caller can observe, not with what a file was renamed to.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+### Added
+
+- **Runtime SIMD kernel auto-detection & monomorphized dispatch
+  (`include/bpath.h`, `src/bpath.c`, `src/bpath_kernels_inc.h`)**: probes
+  `CPUID` (`AVX`, `AVX2`, `BMI1`, `BMI2`, `LZCNT`, `AVX-512F/CD/DQ/VL`) plus
+  `OSXSAVE` and `XGETBV(0)` once per process (cached atomically) and dispatches
+  whole-solver monomorphized kernels (`avx512`, `avx2`, `simd128`, `swar_pipe`,
+  `swar`, `scalar`) via target attributes while keeping the default binary 100%
+  portable. Exposes `bpath_detected_kernel`, `bpath_kernel_is_supported`,
+  `bpath_kernel_str`, and `BPATH_KERNEL_*` overrides in `bpath_opts.flags`.
+- **Sublinear point-to-point shortest path & `O(1)` sparse-node lookup
+  (`bpath_shortest_path*`, `bpath_sparse_node_ws`)**: reconstructs exact
+  `start -> goal` vertex paths without allocating temporary arrays, using a
+  sublinear generational `Dial2 u32` fast path on exact integer graphs.
+- **Goal-directed point-to-point routing: `BiCsrGraph`, peripheral `Landmarks`,
+  `A*`, bidirectional Dijkstra, `ALT`, and symmetric `Bi-ALT`
+  (`src/bpath_astar.c`, `src/bpath_astar_inc.h`)**: `O(n + m)` CSR transpose
+  (`bpath_bi_graph_from_csr`), farthest-point landmark tables in vertex-major
+  `[v * k + l]` layout with finite upper caps (`max_from`, `max_to`) that
+  guarantee strict triangle-inequality consistency and zero `NaN`/`+INF` on
+  disconnected graphs, zero-`malloc` stack query buffers for `k <= 32`, and
+  fused SIMD `(h_f, h_b)` lower-bound reductions under Goldberg-Harrelson
+  symmetric `Bi-ALT`.
+- **Real-world road-network routing: periodic FIFO time-dependent profiles and
+  arc-state turn restrictions (`src/bpath_routing.c`,
+  `src/bpath_routing_inc.h`)**: piecewise-linear travel-time profiles
+  (`bpath_profile_create`, `bpath_profile_eval`) validated for the FIFO
+  non-overtaking property (`slope >= -1.0` across interior and periodic
+  wrap-around segments) with multi-source and P2P solvers
+  (`bpath_solve_time_dependent*`, `bpath_shortest_path_time_dependent*`);
+  compact sorted turn-rule tables (`bpath_turn_table_create`) accelerated by an
+  inline 4096-bit L1 `(u, v)` approach filter (`uv_filter[64]`) and an
+  arc-state solver (`bpath_shortest_path_with_turns*`) operating directly on
+  CSR arcs `0..m` (supporting P-turn loops with zero line-graph memory blowup).
+- **Continental `8 B/arc` 32-bit `float` compact mode (`src/bpath_compact.c`)**:
+  packs each directed arc into one 64-bit SWAR word (`(w_u32 << 32) | v` or
+  `(w_f32_bits << 32) | v`, cutting 500K-vertex CSR graph RAM by 47.1% from
+  32.38 MiB to 17.14 MiB), paired with a 128-bucket `Radix16F32` queue (`occ[2]`,
+  8 B entries) and a 32-bit `CompactDial2` queue with vectorized `u32 -> float`
+  write-out (`bpath_solve_compact`, `bpath_sssp_compact`,
+  `bpath_driving_distance_compact`, `bpath_voronoi_compact`,
+  `bpath_shortest_path_compact`).
+- **Expanded oracle/fuzz verification & `v0.2` benchmark harness
+  (`tests/test_bpath.c`, `tools/probe_v02.c`)**: expands `tests/test_bpath.c`
+  from 354,505 to 393,384 checks (`test_bpath`: 7-kernel × 5-executor parity,
+  `O(n^2)` oracle fuzz for `ALT`/`Bi-ALT` up to `k = 35` on disconnected graphs, explicit line-graph
+  `L(G)` turn-restriction fuzz + P-loop test, periodic FIFO oracle fuzz,
+  200-step shared-workspace interleaving stress test, and `CompactGraph` parity)
+  and adds `probe_v02` (`results/runs/probe_v02_cachyos_2026-12-18.txt`).
+
+### Changed
+
+- **Reengineered `BPATH_EXEC_DIAL2`, pure-`uint32_t` integer fast path, and
+  `BPATH_EXEC_RADIX16` (`src/bpath.c`)**: removes `bucket_q` entirely from
+  `BPathDial2` (sizing `bucket_head` and `occ0` lazily to `ring_size`, down to
+  128 slots = 512 B in L1 for `[1..100]` weights, with 64-bit SWAR push nodes
+  and `clamp(n, 4096, 1 << 18)` initial arena reserve), adds a 2-slot workspace
+  graph cache with `8 B/arc` SWAR `nbr_vw` + `dist_u32` traversal and vectorized
+  `u32 -> double` write-out, replaces `Radix16`'s two-level `uint16_t` masks
+  with a flat 4-word `uint64_t occ[4]` bitmap + bit-direct positive IEEE-754
+  keys + AVX-512VL 4-wide re-bucketing, and validates single-source calls
+  (`len_src == 1`) in `O(1)` without touching `seed_stamp`.
+- **Clang + LLD + Fat LTO CMake presets (`CMakeLists.txt`,
+  `CMakePresets.json`)**: prefers Clang/LLVM + LLD (`-fuse-ld=lld`) + Fat LTO
+  (`-flto` with `llvm-ar`/`llvm-ranlib`) by default on `Release` builds with
+  graceful fallback when LTO archivers or LLD are unavailable, adds
+  `release-portable` and `release-gcc` (`-flto=auto` with `gcc-ar`) presets,
+  and extends `tools/check_build_commands.py` to enforce link completeness for
+  `src/bpath_{astar,routing,compact}.c`.
+
+## [0.1.0] - 2026-12-17
+
 ### Added
 
 - **Generalized non-SSSP `bpath` API and engine (`include/bpath.h`,

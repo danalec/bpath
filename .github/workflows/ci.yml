@@ -103,7 +103,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential clang cmake libboost-dev ninja-build
+            build-essential clang lld llvm cmake libboost-dev ninja-build
 
       - name: Configure & run CMake Debug + CTest (8 suites)
         run: |
@@ -116,7 +116,9 @@ jobs:
           mkdir -p build/ci_ext
           objs=()
           for s in src/common.c src/bpath_dial.c src/dijkstra.c src/dmmsy_bound.c \
-                   src/dmmsy_opt.c src/dmmsy_res.c src/duan7.c src/bpath.c src/workspace.c; do
+                   src/dmmsy_opt.c src/dmmsy_res.c src/duan7.c src/bpath.c \
+                   src/bpath_astar.c src/bpath_routing.c src/bpath_compact.c \
+                   src/workspace.c; do
             obj="build/ci_ext/$(basename "$s" .c).o"
             clang -std=c99 -O2 -DNDEBUG -Iinclude -c "$s" -o "$obj"
             objs+=("$obj")

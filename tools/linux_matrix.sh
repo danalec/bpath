@@ -29,7 +29,7 @@ TOOLS="${TOOLS:-gcc clang}"
 # the two largest files in it and the "zero warnings" condition never
 # covered either. The list is CMakeLists.txt's DMMSY_SOURCES, in the same
 # order.
-LIB="src/common.c src/dijkstra.c src/dmmsy_opt.c src/dmmsy_res.c src/dmmsy_bound.c src/bpath_dial.c src/duan7.c src/bpath.c src/workspace.c"
+LIB="src/common.c src/dijkstra.c src/dmmsy_opt.c src/dmmsy_res.c src/dmmsy_bound.c src/bpath_dial.c src/duan7.c src/bpath.c src/bpath_astar.c src/bpath_routing.c src/bpath_compact.c src/workspace.c"
 OUT=build/linux
 mkdir -p "$OUT"
 

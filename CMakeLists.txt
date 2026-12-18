@@ -32,6 +32,22 @@ if(CMAKE_HOST_WIN32 AND CMAKE_C_FLAGS MATCHES "-fsanitize=undefined")
     "through vcvars64 and self-checks the runtime before trusting a pass.")
 endif()
 
+# Prefer Clang/LLVM over GCC by default when the user has not explicitly
+# pinned CC or CMAKE_C_COMPILER (Clang + LLD + Fat LTO is the fastest
+# production/benchmark path; GCC remains fully supported via CC=gcc,
+# -DCMAKE_C_COMPILER=gcc, -DBPATH_PREFER_CLANG=OFF, or --preset release-gcc).
+option(BPATH_PREFER_CLANG
+  "Prefer Clang/LLVM over GCC when CC and CMAKE_C_COMPILER are unset" ON)
+if(BPATH_PREFER_CLANG AND NOT WIN32 AND NOT APPLE
+   AND NOT DEFINED CMAKE_C_COMPILER AND "$ENV{CC}" STREQUAL ""
+   AND NOT CMAKE_GENERATOR MATCHES "Visual Studio|Xcode")
+  find_program(_bpath_clang clang)
+  if(_bpath_clang)
+    set(CMAKE_C_COMPILER "${_bpath_clang}" CACHE FILEPATH
+        "C compiler (Clang/LLVM preferred)" FORCE)
+  endif()
+endif()
+
 project(bpath LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
@@ -39,6 +55,88 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release)
+endif()
+
+# --- Clang/LLVM LLD + Fat LTO fast path (with clean GCC/fallback support) ---
+option(BPATH_USE_LLD "Use LLD (-fuse-ld=lld) when available with Clang" ON)
+option(BPATH_LTO "Enable Fat LTO (-flto) on Release builds" ON)
+
+include(CheckCSourceCompiles)
+set(_bpath_has_lld FALSE)
+if(BPATH_USE_LLD AND CMAKE_C_COMPILER_ID MATCHES "Clang" AND NOT APPLE
+   AND NOT MSVC AND NOT CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  find_program(_bpath_lld NAMES ld.lld lld)
+  if(_bpath_lld)
+    set(CMAKE_REQUIRED_LINK_OPTIONS "-fuse-ld=lld")
+    check_c_source_compiles("int main(void) { return 0; }" BPATH_HAVE_LLD)
+    unset(CMAKE_REQUIRED_LINK_OPTIONS)
+    if(BPATH_HAVE_LLD)
+      add_link_options(-fuse-ld=lld)
+      set(_bpath_has_lld TRUE)
+      message(STATUS "bpath linker: LLD (-fuse-ld=lld)")
+    endif()
+  endif()
+  if(NOT _bpath_has_lld)
+    message(STATUS "bpath linker: system default (ld.lld unavailable)")
+  endif()
+endif()
+
+if(BPATH_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release"
+   AND NOT CMAKE_C_FLAGS MATCHES "-fsanitize="
+   AND CMAKE_C_COMPILER_ID MATCHES "Clang|GNU"
+   AND NOT CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  set(_bpath_lto_ready TRUE)
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND NOT APPLE)
+    # Static archives containing LLVM bitcode need llvm-ar/llvm-ranlib and
+    # an LTO-capable linker (LLD or gold plugin).
+    find_program(_bpath_llvm_ar llvm-ar)
+    find_program(_bpath_llvm_ranlib llvm-ranlib)
+    if(_bpath_llvm_ar AND _bpath_llvm_ranlib)
+      set(CMAKE_AR "${_bpath_llvm_ar}" CACHE FILEPATH "Archiver" FORCE)
+      set(CMAKE_RANLIB "${_bpath_llvm_ranlib}" CACHE FILEPATH "Ranlib" FORCE)
+      set(CMAKE_C_COMPILER_AR "${_bpath_llvm_ar}")
+      set(CMAKE_C_COMPILER_RANLIB "${_bpath_llvm_ranlib}")
+    else()
+      set(_bpath_lto_ready FALSE)
+    endif()
+  elseif(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    find_program(_bpath_gcc_ar gcc-ar)
+    find_program(_bpath_gcc_ranlib gcc-ranlib)
+    if(_bpath_gcc_ar AND _bpath_gcc_ranlib)
+      set(CMAKE_AR "${_bpath_gcc_ar}" CACHE FILEPATH "Archiver" FORCE)
+      set(CMAKE_RANLIB "${_bpath_gcc_ranlib}" CACHE FILEPATH "Ranlib" FORCE)
+      set(CMAKE_C_COMPILER_AR "${_bpath_gcc_ar}")
+      set(CMAKE_C_COMPILER_RANLIB "${_bpath_gcc_ranlib}")
+    else()
+      set(_bpath_lto_ready FALSE)
+    endif()
+  endif()
+
+  if(_bpath_lto_ready)
+    if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+      set(_bpath_lto_flag "-flto=auto")
+    else()
+      set(_bpath_lto_flag "-flto")
+    endif()
+    set(CMAKE_REQUIRED_FLAGS "${_bpath_lto_flag}")
+    if(_bpath_has_lld)
+      set(CMAKE_REQUIRED_LINK_OPTIONS "${_bpath_lto_flag}" "-fuse-ld=lld")
+    else()
+      set(CMAKE_REQUIRED_LINK_OPTIONS "${_bpath_lto_flag}")
+    endif()
+    check_c_source_compiles("int main(void) { return 0; }" BPATH_HAVE_FAT_LTO)
+    unset(CMAKE_REQUIRED_FLAGS)
+    unset(CMAKE_REQUIRED_LINK_OPTIONS)
+    if(BPATH_HAVE_FAT_LTO)
+      add_compile_options(${_bpath_lto_flag})
+      add_link_options(${_bpath_lto_flag})
+      message(STATUS "bpath LTO: ${CMAKE_C_COMPILER_ID} Fat LTO (${_bpath_lto_flag})")
+    else()
+      message(STATUS "bpath LTO: disabled (toolchain LTO link probe failed)")
+    endif()
+  else()
+    message(STATUS "bpath LTO: disabled (LTO-aware ar/ranlib not found)")
+  endif()
 endif()
 
 # --- warnings ------------------------------------------------------------
@@ -123,6 +221,9 @@ set(DMMSY_SOURCES
   src/bpath_dial.c
   src/duan7.c
   src/bpath.c
+  src/bpath_astar.c
+  src/bpath_routing.c
+  src/bpath_compact.c
   src/workspace.c
 )
 
@@ -218,6 +319,9 @@ target_link_libraries(test_bpath PRIVATE dmmsy)
 add_executable(probe_bpath tools/probe_bpath.c)
 target_link_libraries(probe_bpath PRIVATE dmmsy)
 
+add_executable(probe_v02 tools/probe_v02.c)
+target_link_libraries(probe_v02 PRIVATE dmmsy)
+
 # The completeness gate: the decomposition's own bookkeeping against the true
 # distances, on the reference-instrumented library.
 add_executable(probe_duan7_complete tools/probe_duan7_complete.c)
@@ -284,7 +388,8 @@ add_test(NAME dial COMMAND dial_suite)
 foreach(_dmmsy_exe bench hardening test_bpath probe_visits probe_visits_linear
                    probe_sweep probe_composition probe_composition_counted
                    probe_regimes probe_reach probe_ms_faces probe_seed_clause
-                   probe_duan7 probe_radix probe_bpath probe_duan7_complete
-                   probe_cap probe_prune probe_ablation dial_suite)
+                   probe_duan7 probe_radix probe_bpath probe_v02
+                   probe_duan7_complete probe_cap probe_prune probe_ablation
+                   dial_suite)
   dmmsy_place_asan_runtime(${_dmmsy_exe})
 endforeach()
