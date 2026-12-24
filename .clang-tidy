@@ -1,0 +1,65 @@
+# Run over the whole tree with tools/run_lint.ps1, which pairs this with the
+# clang-format check and clang --analyze.
+#
+# The list is enumerated rather than a `bugprone-*` glob, because the glob
+# reports ~34 findings per file in this tree and a check list that noisy gets
+# disabled within a week -- and a disabled config is worse than none, because
+# it still reads like coverage.
+#
+# What is in here is what would have caught something real. Sixteen defects
+# were closed during development, and they are nearly all of one family:
+# uninitialised reads, wrong-sign compares, missing bounds checks, and the
+# free-then-rebuild workspace path.
+Checks: >
+  bugprone-branch-clone,
+  bugprone-macro-parentheses,
+  bugprone-misplaced-widening-cast,
+  bugprone-sizeof-container,
+  bugprone-sizeof-expression,
+  bugprone-suspicious-enum-usage,
+  bugprone-suspicious-memset-usage,
+  bugprone-suspicious-missing-comma,
+  bugprone-swapped-arguments,
+  bugprone-undefined-memory-manipulation,
+  bugprone-virtual-near-miss,
+  clang-analyzer-core.*,
+  clang-analyzer-cplusplus.*,
+  clang-analyzer-deadcode.*,
+  clang-analyzer-security.*,
+  clang-analyzer-unix.*,
+  clang-analyzer-valuable.*,
+  performance-move-const-arg,
+  performance-move-constructor-init,
+  performance-no-automatic-move,
+  performance-noexcept-move-constructor,
+  performance-trivially-destructible,
+  performance-unnecessary-copy-initialization,
+  performance-unnecessary-value-param,
+  readability-inconsistent-declaration-parameter-name,
+  readability-misleading-indentation,
+  readability-redundant-control-flow,
+  readability-redundant-string-cstr,
+  readability-uniqueptr-delete-release
+
+# Deliberately off, with the reason each was tried and dropped:
+#
+#   bugprone-signed-bitwise     fires on ~20 sites in bpath_dial.c. Every one
+#                                is a uint64_t or node_t (unsigned) operand
+#                                that clang-tidy cannot prove unsigned through
+#                                the macro chain. The bitmap code is the one
+#                                place where a signed operand would be a real
+#                                bug, so it is worth reading by hand -- see
+#                                PERFORMANCE.md -- but not worth a warning
+#                                nobody will act on.
+#   bugprone-easily-swappable-parameters   the engines take several adjacent
+#                                node_t* buffers by design (heap, position,
+#                                dirty lists). Renaming them to satisfy the
+#                                check would make the code worse.
+#   bugprone-reserved-identifier  the only hit is _CRT_SECURE_NO_WARNINGS,
+#                                which is the name Microsoft requires.
+#   cert-err33-c, cert-err34-c   the predicates (dmmsy_graph_ok, xmalloc) are
+#                                deliberately discardable in release builds.
+
+WarningsAsErrors: ''
+HeaderFilterRegex: 'include/(common|bpath)\.h'
+FormatStyle: file

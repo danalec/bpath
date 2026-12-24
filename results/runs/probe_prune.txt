@@ -1,0 +1,69 @@
+# probe_prune -- comparative column for the prepared prune tier (valved)
+# source: tools/probe_prune.c
+# build : gcc -O2 -DNDEBUG tools/probe_prune.c src/common.c src/ddmmsy.c src/dijkstra.c src/dmmsy_opt.c src/dmmsy_res.c src/workspace.c -I include -o build/probe_prune -lm
+# run   : probe_prune <n> <seeds> <reps>
+n=100000 m=500000 seeds=64, fastest of 9 calls (ms)
+B         prune OFF     prune ON  speedup      skips
+25            0.052        0.052    0.99x        114
+50            0.062        0.058    1.06x        358
+100           0.390        0.330    1.18x       3855
+250           6.300        6.436    0.98x       2915
+500           6.191        6.354    0.97x        685
+1000          6.305        6.328    1.00x        685
+inf           6.246        6.384    0.98x          0
+
+n=1000000 m=5000000 seeds=64, fastest of 5 calls (ms)
+B         prune OFF     prune ON  speedup      skips
+25            0.389        0.392    0.99x        118
+50            0.503        0.436    1.15x        346
+100           1.197        1.061    1.13x       4395
+250         145.986      150.661    0.97x     120338
+500         165.920      191.920    0.86x       6625
+1000        177.011      200.110    0.88x       6625
+inf         202.655      189.656    1.07x          0
+
+
+# --- repeticao 1 ---
+n=100000 m=500000 seeds=64, fastest of 9 calls (ms)
+B         prune OFF     prune ON  speedup      skips
+25            0.055        0.053    1.03x        114
+50            0.062        0.059    1.06x        358
+100           0.375        0.266    1.41x       3855
+250           6.052        6.122    0.99x       2915
+500           6.039        6.337    0.95x        685
+1000          6.059        6.207    0.98x        685
+inf           6.197        6.103    1.02x          0
+
+n=1000000 m=5000000 seeds=64, fastest of 5 calls (ms)
+B         prune OFF     prune ON  speedup      skips
+25            0.418        0.404    1.04x        118
+50            0.449        0.447    1.01x        346
+100           1.484        1.080    1.37x       4395
+250         150.550      156.078    0.96x     120338
+500         167.205      172.352    0.97x       6625
+1000        167.061      175.834    0.95x       6625
+inf         169.489      166.500    1.02x          0
+
+
+# --- repeticao 2 ---
+n=100000 m=500000 seeds=64, fastest of 9 calls (ms)
+B         prune OFF     prune ON  speedup      skips
+25            0.052        0.052    0.99x        114
+50            0.061        0.058    1.06x        358
+100           0.382        0.305    1.25x       3855
+250           6.139        6.249    0.98x       2915
+500           6.138        6.462    0.95x        685
+1000          6.309        6.424    0.98x        685
+inf           6.157        6.289    0.98x          0
+
+n=1000000 m=5000000 seeds=64, fastest of 5 calls (ms)
+B         prune OFF     prune ON  speedup      skips
+25            0.401        0.400    1.00x        118
+50            0.419        0.414    1.01x        346
+100           1.042        0.951    1.10x       4395
+250         149.457      156.130    0.96x     120338
+500         166.273      166.278    1.00x       6625
+1000        161.668      176.123    0.92x       6625
+inf         167.612      162.829    1.03x          0
+
+

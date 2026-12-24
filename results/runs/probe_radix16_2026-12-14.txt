@@ -1,0 +1,204 @@
+# ddmmsy (Dial + Base-16 IEEE-754 Radix fallback) vs dijkstra vs radix2 vs duan7
+# reps=3, times in milliseconds (median of reps)
+
+regime=int[1..100] deg=2 n=1000 m=2000
+  dijkstra        0.016 ms   exact
+  ddmmsy          0.014 ms   exact
+  duan7           0.109 ms   exact
+  radix2          0.024 ms   exact  [pops=812 redists=365 moves/pop=3.44 stale=50]
+  speedup ddmmsy vs dijkstra: 1.14x
+  speedup radix2 vs dijkstra: 0.65x
+
+regime=int[1..100] deg=2 n=10000 m=20000
+  dijkstra        0.520 ms   exact
+  ddmmsy          0.144 ms   exact
+  duan7           1.346 ms   exact
+  radix2          0.205 ms   exact  [pops=7963 redists=681 moves/pop=3.55 stale=505]
+  speedup ddmmsy vs dijkstra: 3.62x
+  speedup radix2 vs dijkstra: 2.54x
+
+regime=int[1..100] deg=2 n=100000 m=200000
+  dijkstra        8.186 ms   exact
+  ddmmsy          2.038 ms   exact
+  duan7          15.522 ms   exact
+  radix2          2.834 ms   exact  [pops=79688 redists=971 moves/pop=3.55 stale=5203]
+  speedup ddmmsy vs dijkstra: 4.02x
+  speedup radix2 vs dijkstra: 2.89x
+
+regime=int[1..100] deg=2 n=1000000 m=2000000
+  dijkstra      248.772 ms   exact
+  ddmmsy         74.147 ms   exact
+  duan7         446.985 ms   exact
+  radix2         91.766 ms   exact  [pops=796555 redists=1269 moves/pop=3.55 stale=52159]
+  speedup ddmmsy vs dijkstra: 3.36x
+  speedup radix2 vs dijkstra: 2.71x
+
+regime=int[1..100] deg=2 n=10000000 m=20000000
+  dijkstra     3859.600 ms   exact
+  ddmmsy       1171.040 ms   exact
+  duan7        7520.059 ms   exact
+  radix2       1484.306 ms   exact  [pops=7967281 redists=1548 moves/pop=3.55 stale=519307]
+  speedup ddmmsy vs dijkstra: 3.30x
+  speedup radix2 vs dijkstra: 2.60x
+
+regime=real_unif[0,100) deg=2 n=1000 m=2000
+  dijkstra        0.016 ms   exact
+  ddmmsy          0.020 ms   exact
+  duan7           0.109 ms   exact
+  radix2          0.025 ms   exact  [pops=791 redists=790 moves/pop=4.07 stale=64]
+  speedup ddmmsy vs dijkstra: 0.77x
+  speedup radix2 vs dijkstra: 0.62x
+
+regime=real_unif[0,100) deg=2 n=10000 m=20000
+  dijkstra        0.574 ms   exact
+  ddmmsy          0.242 ms   exact
+  duan7           1.239 ms   exact
+  radix2          0.361 ms   exact  [pops=7922 redists=7921 moves/pop=5.75 stale=573]
+  speedup ddmmsy vs dijkstra: 2.37x
+  speedup radix2 vs dijkstra: 1.59x
+
+regime=real_unif[0,100) deg=2 n=100000 m=200000
+  dijkstra        8.728 ms   exact
+  ddmmsy          2.875 ms   exact
+  duan7          14.791 ms   exact
+  radix2          4.963 ms   exact  [pops=79844 redists=79843 moves/pop=7.41 stale=5322]
+  speedup ddmmsy vs dijkstra: 3.04x
+  speedup radix2 vs dijkstra: 1.76x
+
+regime=real_unif[0,100) deg=2 n=1000000 m=2000000
+  dijkstra      279.353 ms   exact
+  ddmmsy         89.638 ms   exact
+  duan7         434.670 ms   exact
+  radix2        192.706 ms   exact  [pops=797018 redists=797017 moves/pop=9.06 stale=52944]
+  speedup ddmmsy vs dijkstra: 3.12x
+  speedup radix2 vs dijkstra: 1.45x
+
+regime=real_unif[0,100) deg=2 n=10000000 m=20000000
+  dijkstra     4383.738 ms   exact
+  ddmmsy       1279.576 ms   exact
+  duan7        7605.556 ms   exact
+  radix2       3203.323 ms   exact  [pops=7967500 redists=7967499 moves/pop=10.72 stale=533538]
+  speedup ddmmsy vs dijkstra: 3.43x
+  speedup radix2 vs dijkstra: 1.37x
+
+regime=real_exp[1e-6..1e9] deg=2 n=1000 m=2000
+  dijkstra        0.022 ms   exact
+  ddmmsy          0.023 ms   exact
+  duan7           0.152 ms   exact
+  radix2          0.023 ms   exact  [pops=783 redists=782 moves/pop=2.06 stale=138]
+  speedup ddmmsy vs dijkstra: 0.94x
+  speedup radix2 vs dijkstra: 0.93x
+
+regime=real_exp[1e-6..1e9] deg=2 n=10000 m=20000
+  dijkstra        0.528 ms   exact
+  ddmmsy          0.268 ms   exact
+  duan7           1.990 ms   exact
+  radix2          0.293 ms   exact  [pops=8027 redists=8026 moves/pop=2.68 stale=1252]
+  speedup ddmmsy vs dijkstra: 1.97x
+  speedup radix2 vs dijkstra: 1.80x
+
+regime=real_exp[1e-6..1e9] deg=2 n=100000 m=200000
+  dijkstra        8.071 ms   exact
+  ddmmsy          4.602 ms   exact
+  duan7          30.060 ms   exact
+  radix2          4.466 ms   exact  [pops=79966 redists=79965 moves/pop=3.42 stale=13065]
+  speedup ddmmsy vs dijkstra: 1.75x
+  speedup radix2 vs dijkstra: 1.81x
+
+regime=real_exp[1e-6..1e9] deg=2 n=1000000 m=2000000
+  dijkstra      267.911 ms   exact
+  ddmmsy        169.835 ms   exact
+  duan7         897.584 ms   exact
+  radix2        191.865 ms   exact  [pops=796426 redists=796424 moves/pop=4.28 stale=130568]
+  speedup ddmmsy vs dijkstra: 1.58x
+  speedup radix2 vs dijkstra: 1.40x
+
+regime=real_exp[1e-6..1e9] deg=2 n=10000000 m=20000000
+  dijkstra     4292.776 ms   exact
+  ddmmsy       3383.527 ms   exact
+  duan7       12504.941 ms   exact
+  radix2       2682.557 ms   exact  [pops=7966945 redists=7966943 moves/pop=5.57 stale=1313222]
+  speedup ddmmsy vs dijkstra: 1.27x
+  speedup radix2 vs dijkstra: 1.60x
+
+regime=real_tiny[1e-9..1e-6] deg=2 n=1000 m=2000
+  dijkstra        0.017 ms   exact
+  ddmmsy          0.026 ms   exact
+  duan7           0.102 ms   exact
+  radix2          0.027 ms   exact  [pops=810 redists=809 moves/pop=4.07 stale=44]
+  speedup ddmmsy vs dijkstra: 0.63x
+  speedup radix2 vs dijkstra: 0.60x
+
+regime=real_tiny[1e-9..1e-6] deg=2 n=10000 m=20000
+  dijkstra        0.552 ms   exact
+  ddmmsy          0.369 ms   exact
+  duan7           1.189 ms   exact
+  radix2          0.335 ms   exact  [pops=8016 redists=8015 moves/pop=5.77 stale=508]
+  speedup ddmmsy vs dijkstra: 1.50x
+  speedup radix2 vs dijkstra: 1.65x
+
+regime=real_tiny[1e-9..1e-6] deg=2 n=100000 m=200000
+  dijkstra        8.639 ms   exact
+  ddmmsy          4.371 ms   exact
+  duan7          13.824 ms   exact
+  radix2          6.944 ms   exact  [pops=79761 redists=79760 moves/pop=7.41 stale=5284]
+  speedup ddmmsy vs dijkstra: 1.98x
+  speedup radix2 vs dijkstra: 1.24x
+
+regime=real_tiny[1e-9..1e-6] deg=2 n=1000000 m=2000000
+  dijkstra      274.545 ms   exact
+  ddmmsy        167.202 ms   exact
+  duan7         417.954 ms   exact
+  radix2        177.381 ms   exact  [pops=796975 redists=796974 moves/pop=9.07 stale=53257]
+  speedup ddmmsy vs dijkstra: 1.64x
+  speedup radix2 vs dijkstra: 1.55x
+
+regime=real_tiny[1e-9..1e-6] deg=2 n=10000000 m=20000000
+  dijkstra     4517.015 ms   exact
+  ddmmsy       2813.673 ms   exact
+  duan7        7467.151 ms   exact
+  radix2       3502.355 ms   exact  [pops=7965500 redists=7965499 moves/pop=10.73 stale=532218]
+  speedup ddmmsy vs dijkstra: 1.61x
+  speedup radix2 vs dijkstra: 1.29x
+
+regime=real_unif[0,100) deg=5 n=100000 m=500000
+  dijkstra       19.059 ms   exact
+  ddmmsy          8.483 ms   exact
+  radix2         12.723 ms   exact  [pops=99276 redists=99275 moves/pop=8.07 stale=45369]
+  speedup ddmmsy vs dijkstra: 2.25x
+  speedup radix2 vs dijkstra: 1.50x
+
+regime=real_unif[0,100) deg=5 n=1000000 m=5000000
+  dijkstra      456.361 ms   exact
+  ddmmsy        199.909 ms   exact
+  radix2        318.823 ms   exact  [pops=993021 redists=993020 moves/pop=9.80 stale=452557]
+  speedup ddmmsy vs dijkstra: 2.28x
+  speedup radix2 vs dijkstra: 1.43x
+
+regime=real_exp[1e-6..1e9] deg=5 n=100000 m=500000
+  dijkstra       21.821 ms   exact
+  ddmmsy         12.574 ms   exact
+  radix2         12.799 ms   exact  [pops=99324 redists=99323 moves/pop=5.47 stale=83549]
+  speedup ddmmsy vs dijkstra: 1.74x
+  speedup radix2 vs dijkstra: 1.70x
+
+regime=real_exp[1e-6..1e9] deg=5 n=1000000 m=5000000
+  dijkstra      516.888 ms   exact
+  ddmmsy        274.836 ms   exact
+  radix2        318.465 ms   exact  [pops=993058 redists=993057 moves/pop=7.04 stale=832459]
+  speedup ddmmsy vs dijkstra: 1.88x
+  speedup radix2 vs dijkstra: 1.62x
+
+regime=real_tiny[1e-9..1e-6] deg=5 n=100000 m=500000
+  dijkstra       19.338 ms   exact
+  ddmmsy         11.254 ms   exact
+  radix2         14.332 ms   exact  [pops=99307 redists=99306 moves/pop=8.12 stale=45420]
+  speedup ddmmsy vs dijkstra: 1.72x
+  speedup radix2 vs dijkstra: 1.35x
+
+regime=real_tiny[1e-9..1e-6] deg=5 n=1000000 m=5000000
+  dijkstra      485.063 ms   exact
+  ddmmsy        292.908 ms   exact
+  radix2        337.738 ms   exact  [pops=992971 redists=992970 moves/pop=9.73 stale=451614]
+  speedup ddmmsy vs dijkstra: 1.66x
+  speedup radix2 vs dijkstra: 1.44x

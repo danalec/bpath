@@ -1,0 +1,25 @@
+# host: Linux 7.3.8-1-cachyos x86_64 GNU/Linux
+# cpu: AMD Ryzen 7 255 w/ Radeon 780M Graphics
+# compiler: clang version 23.1.7 (-O3 -march=native -flto -fuse-ld=lld)
+# date: 2026-12-18
+# command: taskset -c 1 ./build/cmake-release/probe_v02
+
+=== bpath C99 v0.2 Auto-Detected Kernel: avx512 (AVX2=1, AVX512=1) ===
+Road Grid 250K (int [1..100])      | n= 250000 | exec=dial2   | scalar= 32.12 | simd128= 20.10 | avx2= 15.48 | avx512= 14.98 | auto= 18.62 | r16= 32.96 | iso(2001)= 0.039 ms
+Road Grid 250K (unif [0,100))      | n= 250000 | exec=radix16 | scalar= 37.51 | simd128= 37.52 | avx2= 40.07 | avx512= 40.51 | auto= 43.09 | r16= 33.34 | iso(1805)= 0.086 ms
+Road Grid 250K (float 10^6 span)   | n= 250000 | exec=radix16 | scalar= 44.74 | simd128= 47.10 | avx2= 42.43 | avx512= 40.68 | auto= 41.59 | r16= 45.56 | iso( 271)= 0.010 ms
+Road Grid 500K (int [1..100])      | n= 500000 | exec=dial2   | scalar= 53.25 | simd128= 39.74 | avx2= 26.30 | avx512= 25.59 | auto= 28.47 | r16= 38.69 | iso(1826)= 0.029 ms
+  -> P2P shortest_path (500K int, 50-hop) | bpath-c99= 0.048 ms (dist=1338.0, hops=51)
+Road Grid 500K (unif [0,100))      | n= 500000 | exec=radix16 | scalar= 59.58 | simd128= 54.63 | avx2= 59.07 | avx512= 56.12 | auto= 57.15 | r16= 61.84 | iso(1933)= 0.053 ms
+Road Grid 500K (float 10^6 span)   | n= 500000 | exec=radix16 | scalar= 63.02 | simd128= 67.95 | avx2= 67.10 | avx512= 64.63 | auto= 70.24 | r16= 58.93 | iso(  64)= 0.001 ms
+Random 200K m=1M (int [1..100])    | n= 200000 | exec=dial2   | scalar= 19.12 | simd128= 17.44 | avx2= 15.65 | avx512= 14.41 | auto= 12.08 | r16= 21.61 | iso(  69)= 0.001 ms
+Random 200K m=1M (unif [0,100))    | n= 200000 | exec=radix16 | scalar= 27.64 | simd128= 29.69 | avx2= 28.37 | avx512= 31.53 | auto= 31.16 | r16= 29.13 | iso(  88)= 0.002 ms
+Random 500K m=2.5M (int [1..100])  | n= 500000 | exec=dial2   | scalar= 92.88 | simd128= 61.61 | avx2= 59.59 | avx512= 53.94 | auto= 56.66 | r16= 68.24 | iso(  20)= 0.000 ms
+Random 500K m=2.5M (unif [0,100))  | n= 500000 | exec=radix16 | scalar=101.51 | simd128=101.88 | avx2= 97.56 | avx512= 91.70 | auto=105.59 | r16=102.15 | iso(  57)= 0.002 ms
+
+=== v0.2 Breakthroughs on 500K Road Grid (1000x500, ~2000K arcs) ===
+Interior Corridor P2P                     | uni= 13.16 ms | bidir=  6.86 ms | ALT(16)= 0.472 ms | Bi-ALT(16)= 0.543 ms (27.9x vs uni, dist=10122/10122)
+Full-Diagonal P2P (0 -> n-1)              | uni= 32.57 ms | bidir= 37.71 ms | ALT(16)= 0.116 ms | Bi-ALT(16)= 0.142 ms (280.7x vs uni, dist=36609/36609)
+CompactGraph (8 B/arc f32)               | RAM=17.14 MiB vs CSR 32.38 MiB (-47.1%) | SSSP int=25.82 ms (vs full 24.92 ms) | SSSP unif-f32=41.17 ms (vs full 60.03 ms)
+CompactGraph Sublinear Sparse            | driving_distance_compact(1826 settled)= 0.020 ms | shortest_path_compact(0->n-1)=30.44 ms
+Urban 50-hop Real-World Routing          | FIFO Time-Dependent P2P= 0.202 ms | Turn-Restricted Arc-State P2P= 0.579 ms

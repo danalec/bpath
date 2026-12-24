@@ -1,0 +1,27 @@
+# the completeness gate for the published decomposition
+# engine: duan7+bucket
+# trials=600 n=2000 deg=3 max_w=100
+  integral     trials=1100 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  integral     min_pivot=5721 min_pivot_over=0 pulled=4921037 over=18020 (pivot=0 seed=0 other=18020)
+  integral     level1_pulls=2097414 level1_over=0 (pivot=0 seed=0 other=0)
+  continuous   trials=1100 wrong=0 refused=0 incomplete_u=4 incomplete_base=4 incomplete_seeds=4 worst_error=0
+  continuous   min_pivot=5926 min_pivot_over=0 pulled=4906504 over=19226 (pivot=0 seed=4 other=19222)
+  continuous   level1_pulls=2097024 level1_over=4 (pivot=0 seed=4 other=0)
+  small        trials=1100 wrong=0 refused=0 incomplete_u=7 incomplete_base=6 incomplete_seeds=6 worst_error=0
+  small        min_pivot=5970 min_pivot_over=0 pulled=4908117 over=19507 (pivot=0 seed=5 other=19502)
+  small        level1_pulls=2096982 level1_over=6 (pivot=0 seed=5 other=1)
+  two-valued   trials=1100 wrong=0 refused=0 incomplete_u=143 incomplete_base=102 incomplete_seeds=78 worst_error=0
+  two-valued   min_pivot=11919 min_pivot_over=0 pulled=4972974 over=49911 (pivot=16 seed=80 other=49815)
+  two-valued   level1_pulls=2207417 level1_over=78 (pivot=1 seed=20 other=57)
+  zero         trials=1100 wrong=0 refused=0 incomplete_u=1781 incomplete_base=1766 incomplete_seeds=844 worst_error=0
+  zero         min_pivot=55377 min_pivot_over=11 pulled=4031832 over=51457 (pivot=46 seed=366 other=51045)
+  zero         level1_pulls=1755752 level1_over=844 (pivot=45 seed=320 other=479)
+  mid-range    trials=1100 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  mid-range    min_pivot=4092 min_pivot_over=0 pulled=4963239 over=933 (pivot=0 seed=0 other=933)
+  mid-range    level1_pulls=2065938 level1_over=0 (pivot=0 seed=0 other=0)
+# total: wrong=0 refused=0 incomplete_u=1935 incomplete_base=1878 incomplete_seeds=932 engine_failures=0
+# pull: min_pivot=89005 min_pivot_over=11 pulled=28703703 over=159054 (pivot=62 seed=455 other=158537)
+# pull: level1_pulls=12320527 level1_over=932 (pivot=46 seed=349 other=537)
+# base: incomplete_from_clean_seed=468 incomplete_from_dirty_seed=1410
+# forest: consistent_arcs=2520665 not_the_predecessor=18093 rounds_tie_rejected=110869
+PASS: every answer is the true one, and the incomplete sets are within the budget (100000)

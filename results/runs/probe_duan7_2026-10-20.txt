@@ -1,0 +1,144 @@
+# duan7 vs the DDMMSY primitive vs the heap baseline
+# constant-degree graphs (every vertex has 2 out-arcs)
+# reps=3, times in milliseconds (median of the reps)
+# an engine that disagrees with dijkstra_ref is INEXACT and its time is not counted
+
+weights=int n=1000 m=2000
+  duan7             0.138 ms   exact
+  duan7+dial        0.141 ms   exact
+  ddmmsy            0.015 ms   exact
+  dijkstra          0.038 ms   exact
+  duan7 counters: bmssp=106 findpivots=46 bf_rounds=80 bf_relax=1510
+  duan7 counters: bc_pops=65 bc_relax=130 inserts=818 prepends=2 pulls=105 pull_items=748
+  duan7 counters: relax_scans=3346 max_level=3 max_u=800 caps=0
+  duan7 counters: stale_pairs=37 stale_pair_scans=1711 stale_seeds=0 moves=39
+  duan7+dial counters: bucket_pops=65 empty_visits=0 bucket_used=1 bc_pops=65
+
+weights=int n=10000 m=20000
+  duan7             2.259 ms   exact
+  duan7+dial        2.114 ms   exact
+  ddmmsy            0.154 ms   exact
+  dijkstra          0.527 ms   exact
+  duan7 counters: bmssp=419 findpivots=154 bf_rounds=249 bf_relax=26948
+  duan7 counters: bc_pops=287 bc_relax=574 inserts=9365 prepends=10 pulls=418 pull_items=10992
+  duan7 counters: relax_scans=26226 max_level=3 max_u=7976 caps=0
+  duan7 counters: stale_pairs=364 stale_pair_scans=18225 stale_seeds=0 moves=364
+  duan7+dial counters: bucket_pops=287 empty_visits=0 bucket_used=1 bc_pops=287
+
+weights=int n=100000 m=200000
+  duan7            33.723 ms   exact
+  duan7+dial       34.407 ms   exact
+  ddmmsy            2.119 ms   exact
+  dijkstra          7.762 ms   exact
+  duan7 counters: bmssp=851 findpivots=320 bf_rounds=515 bf_relax=286178
+  duan7 counters: bc_pops=580 bc_relax=1160 inserts=114215 prepends=20 pulls=850 pull_items=127121
+  duan7 counters: relax_scans=197152 max_level=3 max_u=79906 caps=0
+  duan7 counters: stale_pairs=3914 stale_pair_scans=173376 stale_seeds=0 moves=3914
+  duan7+dial counters: bucket_pops=580 empty_visits=0 bucket_used=1 bc_pops=580
+
+weights=int n=1000000 m=2000000
+  duan7           553.966 ms   exact
+  duan7+dial      618.633 ms   exact
+  ddmmsy           76.032 ms   exact
+  dijkstra        245.344 ms   exact
+  duan7 counters: bmssp=1815 findpivots=636 bf_rounds=960 bf_relax=2182238
+  duan7 counters: bc_pops=1239 bc_relax=2478 inserts=1042911 prepends=23 pulls=1814 pull_items=1019969
+  duan7 counters: relax_scans=1745458 max_level=3 max_u=797123 caps=0
+  duan7 counters: stale_pairs=46029 stale_pair_scans=1317755 stale_seeds=0 moves=46029
+  duan7+dial counters: bucket_pops=1239 empty_visits=0 bucket_used=1 bc_pops=1239
+
+weights=int n=10000000 m=20000000
+  duan7          7565.899 ms   exact
+  duan7+dial     7521.542 ms   exact
+  ddmmsy         1194.984 ms   exact
+  dijkstra       3455.177 ms   exact
+  duan7 counters: bmssp=5405 findpivots=1294 bf_rounds=1849 bf_relax=19598252
+  duan7 counters: bc_pops=4166 bc_relax=8332 inserts=9733060 prepends=33 pulls=5404 pull_items=9435588
+  duan7 counters: relax_scans=16557790 max_level=3 max_u=7970307 caps=0
+  duan7 counters: stale_pairs=499084 stale_pair_scans=11456581 stale_seeds=0 moves=499084
+  duan7+dial counters: bucket_pops=4166 empty_visits=0 bucket_used=1 bc_pops=4166
+
+# scaling of the duan7 counters (weights=int)
+#        n        m   relax_scans    scans/m   m*log2^(2/3)n   scans/(m*log2^(2/3)n)  max_level  base_pops
+#     1000      2000           3346       1.673            9262                  0.361          3         65
+#    10000     20000          26226       1.311          112201                  0.234          3        287
+#   100000    200000         197152       0.986         1301978                  0.151          3        580
+#  1000000   2000000        1745458       0.873        14702493                  0.119          3       1239
+# 10000000  20000000       16557790       0.828       162937922                  0.102          3       4166
+# the last column of the header is the ratio a check of the
+# O(m log^{2/3} n) bound would look at: it must stay bounded as n
+# grows. The row is a check of the relaxation count, not of the
+# wall clock.
+# the pull is the paper's: it collects a prefix of the blocks, so a
+# pull costs O(M log(N/M)) in the pairs the prefix holds rather than
+# the whole structure.
+
+weights=real n=1000 m=2000
+  duan7             0.112 ms   exact
+  duan7+dial        0.080 ms   exact
+  ddmmsy            0.020 ms   exact  [heap fallback: the ring cannot hold continuous weights]
+  dijkstra          0.034 ms   exact
+  duan7 counters: bmssp=105 findpivots=45 bf_rounds=80 bf_relax=1470
+  duan7 counters: bc_pops=69 bc_relax=138 inserts=802 prepends=2 pulls=104 pull_items=730
+  duan7 counters: relax_scans=3276 max_level=3 max_u=781 caps=0
+  duan7 counters: stale_pairs=37 stale_pair_scans=1680 stale_seeds=0 moves=41
+  duan7+dial counters: bucket_pops=0 empty_visits=0 bucket_used=0 bc_pops=69
+
+weights=real n=10000 m=20000
+  duan7             2.193 ms   exact
+  duan7+dial        2.074 ms   exact
+  ddmmsy            0.218 ms   exact  [heap fallback: the ring cannot hold continuous weights]
+  dijkstra          0.551 ms   exact
+  duan7 counters: bmssp=398 findpivots=161 bf_rounds=290 bf_relax=30978
+  duan7 counters: bc_pops=259 bc_relax=518 inserts=9232 prepends=11 pulls=397 pull_items=12169
+  duan7 counters: relax_scans=26358 max_level=3 max_u=7957 caps=0
+  duan7 counters: stale_pairs=356 stale_pair_scans=19428 stale_seeds=0 moves=357
+  duan7+dial counters: bucket_pops=0 empty_visits=0 bucket_used=0 bc_pops=259
+
+weights=real n=100000 m=200000
+  duan7            36.566 ms   exact
+  duan7+dial       35.175 ms   exact
+  ddmmsy            3.187 ms   exact  [heap fallback: the ring cannot hold continuous weights]
+  dijkstra          9.281 ms   exact
+  duan7 counters: bmssp=1047 findpivots=322 bf_rounds=593 bf_relax=288410
+  duan7 counters: bc_pops=788 bc_relax=1576 inserts=116800 prepends=20 pulls=1046 pull_items=126420
+  duan7 counters: relax_scans=197896 max_level=3 max_u=79482 caps=0
+  duan7 counters: stale_pairs=3972 stale_pair_scans=170906 stale_seeds=0 moves=3972
+  duan7+dial counters: bucket_pops=0 empty_visits=0 bucket_used=0 bc_pops=788
+
+weights=real n=1000000 m=2000000
+  duan7           691.783 ms   exact
+  duan7+dial      711.090 ms   exact
+  ddmmsy           79.985 ms   exact  [heap fallback: the ring cannot hold continuous weights]
+  dijkstra        259.434 ms   exact
+  duan7 counters: bmssp=3405 findpivots=664 bf_rounds=1258 bf_relax=2711780
+  duan7 counters: bc_pops=2864 bc_relax=5728 inserts=1116783 prepends=42 pulls=3404 pull_items=1243922
+  duan7 counters: relax_scans=1750624 max_level=3 max_u=796402 caps=0
+  duan7 counters: stale_pairs=46405 stale_pair_scans=1584068 stale_seeds=0 moves=46405
+  duan7+dial counters: bucket_pops=0 empty_visits=0 bucket_used=0 bc_pops=2864
+
+weights=real n=10000000 m=20000000
+  duan7          8335.675 ms   exact
+  duan7+dial     8156.668 ms   exact
+  ddmmsy         1209.062 ms   exact  [heap fallback: the ring cannot hold continuous weights]
+  dijkstra       3704.109 ms   exact
+  duan7 counters: bmssp=7456 findpivots=1353 bf_rounds=2523 bf_relax=22325972
+  duan7 counters: bc_pops=6317 bc_relax=12634 inserts=10610692 prepends=61 pulls=7455 pull_items=10625466
+  duan7 counters: relax_scans=16573946 max_level=3 max_u=7968043 caps=0
+  duan7 counters: stale_pairs=503786 stale_pair_scans=13138593 stale_seeds=0 moves=503786
+  duan7+dial counters: bucket_pops=0 empty_visits=0 bucket_used=0 bc_pops=6317
+
+# scaling of the duan7 counters (weights=real)
+#        n        m   relax_scans    scans/m   m*log2^(2/3)n   scans/(m*log2^(2/3)n)  max_level  base_pops
+#     1000      2000           3276       1.638            9262                  0.354          3         69
+#    10000     20000          26358       1.318          112201                  0.235          3        259
+#   100000    200000         197896       0.989         1301978                  0.152          3        788
+#  1000000   2000000        1750624       0.875        14702493                  0.119          3       2864
+# 10000000  20000000       16573946       0.829       162937922                  0.102          3       6317
+# the last column of the header is the ratio a check of the
+# O(m log^{2/3} n) bound would look at: it must stay bounded as n
+# grows. The row is a check of the relaxation count, not of the
+# wall clock.
+# the pull is the paper's: it collects a prefix of the blocks, so a
+# pull costs O(M log(N/M)) in the pairs the prefix holds rather than
+# the whole structure.
