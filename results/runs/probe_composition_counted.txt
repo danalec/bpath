@@ -1,0 +1,167 @@
+DDMSY composition probe: bounded multi-source relaxation
+columns: ms median +- iqr over 11 rounds, cache flush before each
+
+workload               n      |S|   B    | compo               | compo@lv            | single              | position            | heap               
+size                   30000  128   0    |    5.545 +-0.193    |    8.050 +-0.499    |    3.055 +-0.173    |    5.589 +-0.163    |    5.616 +-0.100    |
+  queue                                  | compo    pushes=81340     pops=81340     expansions=58007     (x1.934/n) stale=23333  relabels=51550    
+  queue                                  | compo@lv pushes=118587    pops=118587    expansions=100229    (x3.341/n) stale=18358  relabels=88640    
+  queue                                  | single   pushes=43380     pops=43380     expansions=29785     (x0.993/n) stale=13595  relabels=13595    
+  depth                            | expansions by depth, composition
+  depth                d0          | phase=28352      rec=29655      total=58007
+  depth                d1          | phase=0          rec=29655      total=29655
+  depth                d2          | phase=0          rec=29655      total=29655
+  depth                d3          | phase=0          rec=29655      total=29655
+  depth                d4          | phase=0          rec=29655      total=29655
+  depth                d5          | phase=0          rec=29655      total=29655
+  depth                d6          | phase=29655      rec=0          total=29655
+  relabels                         | relabels=51550      root_relabels=38153
+size                   100000 128   0    |   19.514 +-0.146    |   29.230 +-1.019    |   10.749 +-0.180    |   19.013 +-0.197    |   21.665 +-0.162    |
+  queue                                  | compo    pushes=269601    pops=269601    expansions=192751    (x1.928/n) stale=76850  relabels=170307   
+  queue                                  | compo@lv pushes=377103    pops=377103    expansions=314269    (x3.143/n) stale=62834  relabels=277673   
+  queue                                  | single   pushes=144352    pops=144352    expansions=99290     (x0.993/n) stale=45062  relabels=45062    
+  depth                            | expansions by depth, composition
+  depth                d0          | phase=93586      rec=99165      total=192751
+  depth                d1          | phase=0          rec=99165      total=99165
+  depth                d2          | phase=0          rec=99165      total=99165
+  depth                d3          | phase=0          rec=99165      total=99165
+  depth                d4          | phase=0          rec=99165      total=99165
+  depth                d5          | phase=99165      rec=0          total=99165
+  relabels                         | relabels=170307     root_relabels=125387
+size                   300000 128   0    |   60.690 +-0.847    |  102.481 +-4.371    |   32.807 +-0.885    |   58.413 +-1.146    |   73.886 +-0.776    |
+  queue                                  | compo    pushes=835052    pops=835052    expansions=587328    (x1.958/n) stale=247724 relabels=537091   
+  queue                                  | compo@lv pushes=1288080   pops=1288080   expansions=1086552   (x3.622/n) stale=201528 relabels=989972   
+  queue                                  | single   pushes=434313    pops=434313    expansions=297956    (x0.993/n) stale=136357 relabels=136357   
+  depth                            | expansions by depth, composition
+  depth                d0          | phase=289494     rec=297834     total=587328
+  depth                d1          | phase=0          rec=297834     total=297834
+  depth                d2          | phase=0          rec=297834     total=297834
+  depth                d3          | phase=0          rec=297834     total=297834
+  depth                d4          | phase=0          rec=297834     total=297834
+  depth                d5          | phase=0          rec=297834     total=297834
+  depth                d6          | phase=297834     rec=0          total=297834
+  relabels                         | relabels=537091     root_relabels=401043
+seeds                  100000 8     0    |   14.600 +-0.091    |   14.551 +-0.120    |   10.566 +-0.423    |   16.027 +-0.767    |   21.463 +-0.340    |
+  queue                                  | compo    pushes=197837    pops=197837    expansions=147893    (x1.479/n) stale=49944  relabels=98584    
+  queue                                  | compo@lv pushes=197837    pops=197837    expansions=147893    (x1.479/n) stale=49944  relabels=98584    
+  queue                                  | single   pushes=144477    pops=144477    expansions=99251     (x0.993/n) stale=45226  relabels=45228    
+  depth                            | expansions by depth, composition
+  depth                d0          | phase=48645      rec=99248      total=147893
+  depth                d1          | phase=99248      rec=0          total=99248
+  relabels                         | relabels=98584      root_relabels=53190
+seeds                  100000 32    0    |   17.577 +-0.153    |   21.242 +-0.237    |   10.611 +-0.625    |   18.208 +-0.954    |   21.498 +-0.117    |
+  queue                                  | compo    pushes=243155    pops=243155    expansions=179973    (x1.800/n) stale=63182  relabels=143849   
+  queue                                  | compo@lv pushes=283502    pops=283502    expansions=229309    (x2.293/n) stale=54193  relabels=184163   
+  queue                                  | single   pushes=144846    pops=144846    expansions=99303     (x0.993/n) stale=45543  relabels=45544    
+  depth                            | expansions by depth, composition
+  depth                d0          | phase=80700      rec=99273      total=179973
+  depth                d1          | phase=0          rec=99273      total=99273
+  depth                d2          | phase=0          rec=99273      total=99273
+  depth                d3          | phase=0          rec=99273      total=99273
+  depth                d4          | phase=99273      rec=0          total=99273
+  relabels                         | relabels=143849     root_relabels=98467
+seeds                  100000 128   0    |   19.509 +-0.293    |   32.819 +-0.557    |   10.562 +-0.204    |   18.760 +-0.216    |   21.730 +-0.414    |
+  queue                                  | compo    pushes=279087    pops=279087    expansions=196003    (x1.960/n) stale=83084  relabels=179746   
+  queue                                  | compo@lv pushes=433059    pops=433059    expansions=364255    (x3.643/n) stale=68804  relabels=333570   
+  queue                                  | single   pushes=144891    pops=144891    expansions=99337     (x0.993/n) stale=45554  relabels=45555    
+  depth                            | expansions by depth, composition
+  depth                d0          | phase=96793      rec=99210      total=196003
+  depth                d1          | phase=0          rec=99210      total=99210
+  depth                d2          | phase=0          rec=99210      total=99210
+  depth                d3          | phase=0          rec=99210      total=99210
+  depth                d4          | phase=0          rec=99210      total=99210
+  depth                d5          | phase=0          rec=99210      total=99210
+  depth                d6          | phase=99210      rec=0          total=99210
+  relabels                         | relabels=179746     root_relabels=134765
+seeds                  100000 512   0    |   20.078 +-0.516    |   34.776 +-0.605    |   10.734 +-0.343    |   19.647 +-0.307    |   21.530 +-0.209    |
+  queue                                  | compo    pushes=281126    pops=281126    expansions=196427    (x1.964/n) stale=84699  relabels=181814   
+  queue                                  | compo@lv pushes=452472    pops=452472    expansions=380617    (x3.806/n) stale=71855  relabels=352627   
+  queue                                  | single   pushes=144450    pops=144450    expansions=99300     (x0.993/n) stale=45150  relabels=45150    
+  depth                            | expansions by depth, composition
+  depth                d0          | phase=97642      rec=98785      total=196427
+  depth                d1          | phase=0          rec=98785      total=98785
+  depth                d2          | phase=0          rec=98785      total=98785
+  depth                d3          | phase=0          rec=98785      total=98785
+  depth                d4          | phase=0          rec=98785      total=98785
+  depth                d5          | phase=0          rec=98785      total=98785
+  depth                d6          | phase=98785      rec=0          total=98785
+  relabels                         | relabels=181814     root_relabels=136649
+budget                 100000 128   0    |   19.510 +-0.332    |   32.002 +-0.782    |   10.558 +-0.088    |   19.255 +-0.247    |   23.270 +-0.309    |
+  queue                                  | compo    pushes=276573    pops=276573    expansions=195285    (x1.953/n) stale=81288  relabels=177256   
+  queue                                  | compo@lv pushes=421707    pops=421707    expansions=355646    (x3.556/n) stale=66061  relabels=322257   
+  queue                                  | single   pushes=144389    pops=144389    expansions=99315     (x0.993/n) stale=45074  relabels=45075    
+  depth                            | expansions by depth, composition
+  depth                d0          | phase=96097      rec=99188      total=195285
+  depth                d1          | phase=0          rec=99188      total=99188
+  depth                d2          | phase=0          rec=99188      total=99188
+  depth                d3          | phase=0          rec=99188      total=99188
+  depth                d4          | phase=0          rec=99188      total=99188
+  depth                d5          | phase=0          rec=99188      total=99188
+  depth                d6          | phase=99188      rec=0          total=99188
+  relabels                         | relabels=177256     root_relabels=132405
+budget                 100000 128   900  |   19.457 +-0.299    |   32.107 +-0.634    |   12.081 +-2.193    |   22.430 +-0.869    |   24.099 +-0.687    |
+  queue                                  | compo    pushes=275875    pops=275875    expansions=195115    (x1.951/n) stale=80760  relabels=176593   
+  queue                                  | compo@lv pushes=417940    pops=417940    expansions=352396    (x3.524/n) stale=65544  relabels=318523   
+  queue                                  | single   pushes=144153    pops=144153    expansions=99280     (x0.993/n) stale=44873  relabels=44874    
+  depth                            | expansions by depth, composition
+  depth                d0          | phase=95963      rec=99152      total=195115
+  depth                d1          | phase=0          rec=99152      total=99152
+  depth                d2          | phase=0          rec=99152      total=99152
+  depth                d3          | phase=0          rec=99152      total=99152
+  depth                d4          | phase=0          rec=99152      total=99152
+  depth                d5          | phase=0          rec=99152      total=99152
+  depth                d6          | phase=99152      rec=0          total=99152
+  relabels                         | relabels=176593     root_relabels=131581
+labels                 100000 128   0    |   23.978 +-0.861    |   31.101 +-2.478    |   12.901 +-0.655    |   23.741 +-0.481    |   23.816 +-0.801    |
+  queue                                  | compo    pushes=278994    pops=278994    expansions=195925    (x1.959/n) stale=83069  relabels=179732   
+  queue                                  | compo@lv pushes=350306    pops=350306    expansions=271730    (x2.717/n) stale=78576  relabels=250905   
+  queue                                  | single   pushes=144687    pops=144687    expansions=99257     (x0.993/n) stale=45430  relabels=45431    
+  depth                            | expansions by depth, composition
+  depth                d0          | phase=96749      rec=99176      total=195925
+  depth                d1          | phase=0          rec=99176      total=99176
+  depth                d2          | phase=0          rec=99176      total=99176
+  depth                d3          | phase=0          rec=99176      total=99176
+  depth                d4          | phase=0          rec=99176      total=99176
+  depth                d5          | phase=0          rec=99176      total=99176
+  depth                d6          | phase=99176      rec=0          total=99176
+  relabels                         | relabels=179732     root_relabels=134626
+labels                 100000 128   900  |   24.141 +-1.529    |   40.344 +-1.173    |   12.931 +-2.071    |   22.380 +-4.224    |   21.977 +-3.167    |
+  queue                                  | compo    pushes=287802    pops=287802    expansions=198365    (x1.984/n) stale=89437  relabels=188491   
+  queue                                  | compo@lv pushes=480706    pops=480706    expansions=370141    (x3.701/n) stale=110565 relabels=381249   
+  queue                                  | single   pushes=144282    pops=144282    expansions=99306     (x0.993/n) stale=44976  relabels=44976    
+  depth                            | expansions by depth, composition
+  depth                d0          | phase=99136      rec=99229      total=198365
+  depth                d1          | phase=0          rec=99229      total=99229
+  depth                d2          | phase=0          rec=99229      total=99229
+  depth                d3          | phase=0          rec=99229      total=99229
+  depth                d4          | phase=0          rec=99229      total=99229
+  depth                d5          | phase=0          rec=99229      total=99229
+  depth                d6          | phase=99229      rec=0          total=99229
+  relabels                         | relabels=188491     root_relabels=143297
+ties                   100000 128   0    |   10.719 +-0.859    |   13.533 +-0.253    |    6.012 +-0.326    |   10.797 +-3.027    |   11.508 +-0.330    |
+  queue                                  | compo    pushes=188010    pops=188010    expansions=188010    (x1.880/n) stale=0      relabels=88708    
+  queue                                  | compo@lv pushes=243079    pops=243079    expansions=243079    (x2.431/n) stale=0      relabels=143619   
+  queue                                  | single   pushes=99297     pops=99297     expansions=99297     (x0.993/n) stale=0      relabels=0        
+  depth                            | expansions by depth, composition
+  depth                d0          | phase=88844      rec=99166      total=188010
+  depth                d1          | phase=0          rec=99166      total=99166
+  depth                d2          | phase=0          rec=99166      total=99166
+  depth                d3          | phase=0          rec=99166      total=99166
+  depth                d4          | phase=0          rec=99166      total=99166
+  depth                d5          | phase=0          rec=99166      total=99166
+  depth                d6          | phase=99166      rec=0          total=99166
+  relabels                         | relabels=88708      root_relabels=88708
+ties                   100000 128   0    |   10.979 +-3.759    |   14.914 +-1.142    |    7.665 +-2.332    |   14.152 +-3.943    |   11.503 +-0.568    |
+  queue                                  | compo    pushes=192194    pops=192194    expansions=192194    (x1.922/n) stale=0      relabels=92843    
+  queue                                  | compo@lv pushes=264551    pops=264551    expansions=264551    (x2.646/n) stale=0      relabels=165066   
+  queue                                  | single   pushes=99348     pops=99348     expansions=99348     (x0.993/n) stale=0      relabels=0        
+  depth                            | expansions by depth, composition
+  depth                d0          | phase=92973      rec=99221      total=192194
+  depth                d1          | phase=0          rec=99221      total=99221
+  depth                d2          | phase=0          rec=99221      total=99221
+  depth                d3          | phase=0          rec=99221      total=99221
+  depth                d4          | phase=0          rec=99221      total=99221
+  depth                d5          | phase=0          rec=99221      total=99221
+  depth                d6          | phase=99221      rec=0          total=99221
+  relabels                         | relabels=92843      root_relabels=92843
+
+13 workloads.

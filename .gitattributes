@@ -1,0 +1,31 @@
+# Line-ending policy.
+#
+# core.autocrlf is true on this machine, which would check these files out
+# as CRLF and make the first diff after any checkout whole-file noise. Pin
+# LF in the repository and in the working tree so a diff is always about
+# the change and never about the line endings.
+#
+# Nothing here needs CRLF: gcc under w64devkit and MiKTeX both handle LF,
+# and the sources were already LF on disk before this file existed.
+* text=auto eol=lf
+
+# Generated datasets are text, and are diffed line by line.
+*.csv text eol=lf
+*.js  text eol=lf
+
+# Never line-ending-normalise or text-diff binaries. text=auto already
+# detects these, but stating it keeps a stray build artifact safe.
+*.pdf binary
+*.png binary
+*.jpg binary
+*.exe binary
+*.zip binary
+*.gz binary
+*.tar binary
+*.a binary
+*.lib binary
+*.so binary
+*.dylib binary
+*.dll binary
+*.o binary
+*.obj binary

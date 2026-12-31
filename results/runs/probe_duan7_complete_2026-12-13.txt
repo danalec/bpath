@@ -1,0 +1,107 @@
+=== probe_duan7_complete --per-regime 20 --max-incomplete 0 (bucket base) ===
+# the completeness gate for the published decomposition
+# engine: duan7+bucket
+# trials=600 n=2000 deg=3 max_w=100
+  integral     trials=20 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  integral     min_pivot=139 min_pivot_over=0 pulled=35765 over=326 (pivot=0 seed=0 other=326)
+  integral     level1_pulls=1538 level1_over=0 (pivot=0 seed=0 other=0)
+  continuous   trials=20 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  continuous   min_pivot=134 min_pivot_over=0 pulled=35501 over=350 (pivot=0 seed=0 other=350)
+  continuous   level1_pulls=1517 level1_over=0 (pivot=0 seed=0 other=0)
+  small        trials=20 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  small        min_pivot=154 min_pivot_over=0 pulled=35522 over=364 (pivot=0 seed=0 other=364)
+  small        level1_pulls=1507 level1_over=0 (pivot=0 seed=0 other=0)
+  two-valued   trials=20 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  two-valued   min_pivot=208 min_pivot_over=0 pulled=38520 over=872 (pivot=1 seed=0 other=871)
+  two-valued   level1_pulls=4186 level1_over=0 (pivot=0 seed=0 other=0)
+  zero         trials=20 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  zero         min_pivot=842 min_pivot_over=0 pulled=33626 over=966 (pivot=0 seed=0 other=966)
+  zero         level1_pulls=7085 level1_over=0 (pivot=0 seed=0 other=0)
+  mid-range    trials=20 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  mid-range    min_pivot=82 min_pivot_over=0 pulled=37010 over=14 (pivot=0 seed=0 other=14)
+  mid-range    level1_pulls=1376 level1_over=0 (pivot=0 seed=0 other=0)
+# total: wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 engine_failures=0
+# pull: min_pivot=1559 min_pivot_over=0 pulled=215944 over=2892 (pivot=1 seed=0 other=2891)
+# pull: level1_pulls=17209 level1_over=0 (pivot=0 seed=0 other=0)
+# base: incomplete_from_clean_seed=0 incomplete_from_dirty_seed=0
+# global tree: seeds=197056 subtree_total=459175 subtree_mean=2.33 subtree_max=144 at_least_k=31691
+# trees: seeds=197056 fsz_total=239718 fsz_mean=1.22 fsz_max=39 at_least_k=4164
+# prefix: pulls=24869 with_a_complete_key=15748 first_complete=15744
+# prefix: no_certified_key=3221 undercut=5900
+# pivots: chosen=5558 reached_set=241678
+# cover: checked=618671 covered=561751 uncovered=56920
+# cover: the structure held no certified key at 6758 pulls
+# forest: consistent_arcs=39388 not_the_predecessor=307 rounds_tie_rejected=1719
+PASS: every answer is the true one, and the incomplete sets are within the budget (0)
+
+=== probe_duan7_complete --per-regime 20 --heap --max-incomplete 0 (heap base) ===
+# the completeness gate for the published decomposition
+# engine: duan7+heap
+# trials=600 n=2000 deg=3 max_w=100
+  integral     trials=20 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  integral     min_pivot=139 min_pivot_over=0 pulled=35765 over=326 (pivot=0 seed=0 other=326)
+  integral     level1_pulls=1538 level1_over=0 (pivot=0 seed=0 other=0)
+  continuous   trials=20 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  continuous   min_pivot=134 min_pivot_over=0 pulled=35501 over=350 (pivot=0 seed=0 other=350)
+  continuous   level1_pulls=1517 level1_over=0 (pivot=0 seed=0 other=0)
+  small        trials=20 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  small        min_pivot=154 min_pivot_over=0 pulled=35522 over=364 (pivot=0 seed=0 other=364)
+  small        level1_pulls=1507 level1_over=0 (pivot=0 seed=0 other=0)
+  two-valued   trials=20 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  two-valued   min_pivot=208 min_pivot_over=0 pulled=38520 over=872 (pivot=1 seed=0 other=871)
+  two-valued   level1_pulls=4186 level1_over=0 (pivot=0 seed=0 other=0)
+  zero         trials=20 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  zero         min_pivot=842 min_pivot_over=0 pulled=33626 over=966 (pivot=0 seed=0 other=966)
+  zero         level1_pulls=7085 level1_over=0 (pivot=0 seed=0 other=0)
+  mid-range    trials=20 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  mid-range    min_pivot=82 min_pivot_over=0 pulled=37010 over=14 (pivot=0 seed=0 other=14)
+  mid-range    level1_pulls=1376 level1_over=0 (pivot=0 seed=0 other=0)
+# total: wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 engine_failures=0
+# pull: min_pivot=1559 min_pivot_over=0 pulled=215944 over=2892 (pivot=1 seed=0 other=2891)
+# pull: level1_pulls=17209 level1_over=0 (pivot=0 seed=0 other=0)
+# base: incomplete_from_clean_seed=0 incomplete_from_dirty_seed=0
+# global tree: seeds=197056 subtree_total=459175 subtree_mean=2.33 subtree_max=144 at_least_k=31691
+# trees: seeds=197056 fsz_total=239718 fsz_mean=1.22 fsz_max=39 at_least_k=4164
+# prefix: pulls=24869 with_a_complete_key=15748 first_complete=15744
+# prefix: no_certified_key=3221 undercut=5900
+# pivots: chosen=5558 reached_set=241678
+# cover: checked=618671 covered=561751 uncovered=56920
+# cover: the structure held no certified key at 6758 pulls
+# forest: consistent_arcs=39388 not_the_predecessor=307 rounds_tie_rejected=1719
+PASS: every answer is the true one, and the incomplete sets are within the budget (0)
+
+=== probe_duan7_complete --per-regime 1100 --max-incomplete 0 (6600-trial sweep, bucket base) ===
+# the completeness gate for the published decomposition
+# engine: duan7+bucket
+# trials=600 n=2000 deg=3 max_w=100
+  integral     trials=1100 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  integral     min_pivot=7789 min_pivot_over=0 pulled=1969545 over=17863 (pivot=0 seed=0 other=17863)
+  integral     level1_pulls=86894 level1_over=0 (pivot=0 seed=0 other=0)
+  continuous   trials=1100 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  continuous   min_pivot=8047 min_pivot_over=0 pulled=1959926 over=19353 (pivot=0 seed=0 other=19353)
+  continuous   level1_pulls=87613 level1_over=0 (pivot=0 seed=0 other=0)
+  small        trials=1100 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  small        min_pivot=8161 min_pivot_over=0 pulled=1959272 over=19515 (pivot=0 seed=0 other=19515)
+  small        level1_pulls=86822 level1_over=0 (pivot=0 seed=0 other=0)
+  two-valued   trials=1100 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  two-valued   min_pivot=11829 min_pivot_over=0 pulled=2123030 over=50071 (pivot=110 seed=0 other=49961)
+  two-valued   level1_pulls=241066 level1_over=0 (pivot=0 seed=0 other=0)
+  zero         trials=1100 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  zero         min_pivot=46732 min_pivot_over=0 pulled=1854970 over=50017 (pivot=14 seed=0 other=50003)
+  zero         level1_pulls=387785 level1_over=0 (pivot=0 seed=0 other=0)
+  mid-range    trials=1100 wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 worst_error=0
+  mid-range    min_pivot=4652 min_pivot_over=0 pulled=2033298 over=933 (pivot=0 seed=0 other=933)
+  mid-range    level1_pulls=74495 level1_over=0 (pivot=0 seed=0 other=0)
+# total: wrong=0 refused=0 incomplete_u=0 incomplete_base=0 incomplete_seeds=0 engine_failures=0
+# pull: min_pivot=87210 min_pivot_over=0 pulled=11900041 over=157752 (pivot=124 seed=0 other=157628)
+# pull: level1_pulls=964675 level1_over=0 (pivot=0 seed=0 other=0)
+# base: incomplete_from_clean_seed=0 incomplete_from_dirty_seed=0
+# global tree: seeds=10840537 subtree_total=25257271 subtree_mean=2.33 subtree_max=200 at_least_k=1752211
+# trees: seeds=10840537 fsz_total=13184365 fsz_mean=1.22 fsz_max=43 at_least_k=232942
+# prefix: pulls=1386466 with_a_complete_key=869633 first_complete=869431
+# prefix: no_certified_key=187303 undercut=329530
+# pivots: chosen=312013 reached_set=13303677
+# cover: checked=34196033 covered=30977832 uncovered=3218201
+# cover: the structure held no certified key at 369443 pulls
+# forest: consistent_arcs=2161195 not_the_predecessor=16222 rounds_tie_rejected=93776
+PASS: every answer is the true one, and the incomplete sets are within the budget (0)

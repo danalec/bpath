@@ -1,0 +1,38 @@
+% Cross-machine validation on a 16 MiB L3 host (AMD Ryzen 7 255, CachyOS Linux
+% 7.3.8-1-cachyos, core 1 pinned, gcc 16.2.1 & clang 23.1.7).
+% Sources: results/runs/cachyos_2026-12-17/.
+\begin{table}[t]
+\centering
+\caption{Cross-machine validation on an AMD Ryzen~7~255 (16\,MiB L3, CachyOS
+Linux \texttt{7.3.8-1-cachyos}, core~1 pinned). Top: canonical $m=5n$ random
+SSSP across representative sizes (15 rounds, 256\,MB flush, \texttt{gcc 16.2.1}
+and \texttt{clang 23.1.7}). Middle: four-regime \texttt{probe\_radix} at
+$n=10^7$ ($m=2n$, median of 3, \texttt{clang 23.1.7}). Bottom: non-SSSP
+\texttt{probe\_bpath} ($n=200{,}000$, $m=10^6$, median of 5). Sources:
+\texttt{results/runs/cachyos\_2026-12-17/}.}
+\label{tab:cachyos}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llrrrl@{}}
+\toprule
+suite & configuration & base (ms) & \texttt{bpath} (ms) & speedup & notes \\
+\midrule
+SSSP (\texttt{gcc 16.2})   & $n = 10^4$, $m = 5n$  & $1.021$   & $0.521$   & $1.96\times$ & L2/L3 \\
+SSSP (\texttt{gcc 16.2})   & $n = 10^5$, $m = 5n$  & $18.666$  & $8.729$   & $2.14\times$ & L3 knee \\
+SSSP (\texttt{gcc 16.2})   & $n = 3.5\cdot 10^5$   & $109.573$ & $45.177$  & $2.43\times$ & DRAM \\
+SSSP (\texttt{gcc 16.2})   & $n = 10^6$, $m = 5n$  & $509.009$ & $225.818$ & $2.25\times$ & DRAM \\
+SSSP (\texttt{clang 23.1}) & $n = 10^4$, $m = 5n$  & $1.037$   & $0.494$   & $2.10\times$ & L2/L3 \\
+SSSP (\texttt{clang 23.1}) & $n = 3.5\cdot 10^5$   & $142.371$ & $55.798$  & $2.55\times$ & DRAM \\
+SSSP (\texttt{clang 23.1}) & $n = 10^6$, $m = 5n$  & $698.250$ & $287.549$ & $2.43\times$ & DRAM \\
+\addlinespace
+radix (\texttt{clang 23.1}) & \texttt{int[1..100]}, $10^7$ & $4594.3$ & $1196.0$ & $3.84\times$ & \texttt{dial2} ($4.55\times$ pk) \\
+radix (\texttt{clang 23.1}) & \texttt{real\_unif}, $10^7$  & $4501.9$ & $1700.5$ & $2.65\times$ & \texttt{radix16} ($3.41\times$ pk) \\
+radix (\texttt{clang 23.1}) & \texttt{real\_exp}, $10^7$   & $6066.5$ & $3323.3$ & $1.83\times$ & beats \texttt{radix2} \\
+radix (\texttt{clang 23.1}) & \texttt{real\_tiny}, $10^7$  & $4441.8$ & $2664.0$ & $1.67\times$ & \texttt{radix16} \\
+\addlinespace
+sparse isochrone & $B=80$ / $210$ & $51.558$ & $0.0011$--$1.748$ & $29.5$--$47{,}650\times$ & \texttt{radix16} \\
+Voronoi ($|S|=128$) & $d_0=0$ / signed & $44.15$ / $43.69$ & $22.58$ / $28.22$ & $1.96$ / $1.55\times$ & \texttt{dial2} / \texttt{radix16} \\
+$k$-NN / \textsc{BaseCase} & $K=32$ / $32{,}768$ & $50.094$ & $0.0009$--$4.553$ & $11.0$--$58{,}864\times$ & \texttt{heap4} / \texttt{radix16} \\
+\bottomrule
+\end{tabular}
+\end{table}

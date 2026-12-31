@@ -1,0 +1,36 @@
+% Effect of the ring cap (Proposition: choosing sigma).
+% Two runs of the same harness, back to back in one session on an
+% otherwise idle machine, differing only in the compile-time
+% DIAL_CAP_RING_TO_N flag:
+%   uncapped -> -DDIAL_CAP_RING_TO_N=0  -> results/runs/benchmark_data_final_nocap.csv
+%   capped   -> DIAL_CAP_RING_TO_N=1 (default) -> benchmark_data.csv
+% Because the two runs are adjacent in time, the Dial-vs-Dial gain is the
+% figure to read; the "vs heap" columns are each within-run speedups and
+% still carry the ambient drift that separates the two runs.
+% "sigma=1000" pins the quantisation scale at its largest value, so the ring
+% is sized by ceil(sigma*W)+2 = 131072 buckets regardless of n.
+% "sigma = Theta(n/W)" caps the ring at Theta(n) and coarsens sigma to match.
+\begin{table}[t]
+\caption{Effect of the scale-selection rule on random graphs ($W=100$).
+Coarsening $\sigma$ so the ring is $\Theta(n)$ buys $1.60\times$ at
+$n=10^3$ and nothing measurable beyond $n=10^4$, exactly as predicted:
+at large $n$ the fine scale is already resident. Each column is one run
+under identical conditions, so read the gain column.}
+\label{tab:scale}
+\centering
+\small
+\begin{tabular}{r r r r r r}
+\toprule
+& \multicolumn{2}{c|}{\textbf{$\sigma=1000$, $R=131072$}} &
+  \multicolumn{2}{c}{\textbf{$\sigma=\Theta(n/W)$, $R=\Theta(n)$}} &
+  \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+$n$ & Dial (ms) & vs heap & Dial (ms) & vs heap & gain \\
+\midrule
+1{,}000   & 0.044 & 1.29$\times$ & 0.028 & 2.22$\times$ & 1.60$\times$ \\
+5{,}000   & 0.270 & 1.61$\times$ & 0.239 & 1.84$\times$ & 1.13$\times$ \\
+10{,}000  & 0.565 & 1.80$\times$ & 0.519 & 1.97$\times$ & 1.09$\times$ \\
+25{,}000  & 1.617 & 1.89$\times$ & 1.476 & 1.92$\times$ & 1.10$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}

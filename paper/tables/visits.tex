@@ -1,0 +1,31 @@
+% Bucket visits on random graphs (m = 5n, uniform weights in [0,100)).
+% "Linear" advances the cursor by one; "successor" uses the two-level
+% occupancy bitmap of Lemma 4.4. Visits that drain nothing are pure waste:
+% they cost a load and a test and change nothing.
+%
+% Regenerate (both columns come from the same source, differing only in the
+% compile-time cursor selection). The source list must include workspace.c:
+% without it the link fails on dmmsy_ws_get/put and dmmsy_check_single.
+%   gcc -O2 -DDIAL_COUNT -DDIAL_LINEAR_CURSOR src/{common,workspace,dijkstra,bpath,dmmsy_opt,dmmsy_res}.c tools/probe_visits.c -I include -o build/probe_visits_linear.exe
+%   gcc -O2 -DDIAL_COUNT                        src/{...}.c tools/probe_visits.c -I include -o build/probe_visits_successor.exe
+% Pushes and expansions are identical in both builds, which is the check that
+% only the cursor differs between them.
+\begin{table}[t]
+\caption{Bucket visits per run on random graphs. A visit that drains no
+entry is wasted work: it costs a load and a test and changes nothing.}
+\label{tab:visits}
+\centering
+\small
+\begin{tabular}{r r r r | r r}
+\toprule
+& \multicolumn{3}{c|}{\textbf{linear cursor scan}} & \multicolumn{2}{c}{\textbf{successor}} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}
+$n$ & visits & empty & empty share & visits & empty \\
+\midrule
+1{,}000     & 2{,}837     & 1{,}931     & 68.1\% & 906     & 0 \\
+10{,}000    & 60{,}938    & 50{,}240    & 82.4\% & 10{,}698 & 0 \\
+100{,}000   & 478{,}989   & 430{,}513   & 89.9\% & 48{,}476 & 0 \\
+1{,}000{,}000 & 556{,}787 & 479{,}579   & 86.1\% & 77{,}208 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}

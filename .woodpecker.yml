@@ -1,0 +1,183 @@
+# Forgejo CI , Woodpecker syntax.
+#
+# Independent steps, one per kind of failure. Each is a gate; the point of
+# splitting them is that a failure says which kind of thing broke. "the
+# sanitizers found a use-after-free" and "the README quotes a number the
+# dataset does not contain" are different problems with different fixes, and
+# one combined step would report them the same way. No count is given here
+# because the count is not the point and it was already stale twice.
+#
+# Some of these exist because a gate that cannot fail is not a gate:
+#
+#   * run_sanitizers.sh refuses to certify a suite until the UBSan runtime has
+#     reported all three planted undefined behaviours. A runtime that links but
+#     never instruments reads exactly like a clean run.
+#   * check_readme_numbers.py re-derives the README performance table from
+#     results/benchmark_data.csv, so a hand-edited cell cannot survive.
+#   * check_dashboard.py re-derives results/benchmark_results.html's captions from the
+#     same CSV and refuses a complexity card that states a bound this tree does
+#     not implement. The page was outside every gate and drifted twice.
+#   * check_gate_list.py refuses a gate tool that is not named in the list a
+#     contributor is told to run, which is how check_paper.py went missing
+#     from it while this file was running it.
+#
+# Local equivalents are in CONTRIBUTING.md; nothing here is Linux- or
+# CI-only behaviour.
+
+when:
+  - event: push
+    branch: main
+  - event: pull_request
+
+steps:
+  # --- static checks ------------------------------------------------------
+  - name: lint
+    image: alpine:3.20
+    environment:
+      CFLAGS: -std=c99 -Wall -Wextra
+    commands:
+      - apk add --no-cache clang clang-extra-tools clang-tidy git python3 py3-pip linux-headers
+      - cd "${CI_PROJECT_DIR}"
+      # tools/ubsan_probe.c and tools/asan_probe.c are excluded from
+      # clang-tidy and clang --analyze, and must stay excluded there: the
+      # entire content of each is planted undefined behaviour -- an over-wide
+      # shift, a division by zero, a signed overflow; a heap-buffer-overflow, a
+      # use-after-free, a double free -- because that is the only way to prove
+      # the sanitizer runtimes are really instrumenting. Every static check
+      # flags them correctly, so including them makes those two checks
+      # permanently red, and a permanently red gate is a gate people learn to
+      # ignore. They are covered by the sanitizers step instead.
+      #
+      # clang-format is not a static check and formats them like everything
+      # else: it moves bytes and leaves the undefined behaviour where it was.
+      # A blanket exclusion hid eight formatting violations behind the reason
+      # above, which never applied to format in the first place.
+      # tools/run_lint.ps1 scopes the same two the same way, and the two lists
+      # must agree -- tools/check_lint_scope.py is the gate that says so.
+      - |
+        sh -e -c '
+          fails=0
+          all=$(git ls-files "*.c" "*.h")
+          fmt_files=$(git ls-files "*.c" "*.h" "*.cpp")
+          static=$(printf "%s\n" "$all" | grep -v -e "^tools/ubsan_probe.c$" -e "^tools/asan_probe.c$")
+          echo "lint: $(printf "%s\n" "$fmt_files" | wc -l) file(s), $(printf "%s\n" "$static" | wc -l) C files under static checks"
+          out=$(clang-format --dry-run --Werror $fmt_files 2>&1) || true
+          # Count "error:" as well as "warning:". clang-format 15 and later
+          # report a formatting violation as "error: code should be
+          # clang-formatted", not as a warning, so grepping for the word
+          # "warning" alone counts zero on any current toolchain and this step
+          # reports a clean tree having checked nothing.
+          #
+          # The threshold is zero. A threshold above zero is a step that
+          # allows violations, which is a report rather than a gate; the tree
+          # is conformant, so any violation is new debt. tools/run_lint.ps1
+          # holds the same rule and the two must agree.
+          n=$(printf "%s" "$out" | grep -cE "error:|warning:" || true)
+          if [ "$n" -ne 0 ]; then
+            printf "%s\n" "$out" | grep -E "error:|warning:" | head -20
+            fails=1
+          fi
+          echo "format: $n violation(s)"
+          for f in $static; do
+            out=$(clang-tidy "$f" -- -std=c99 -I include -I dial/include 2>&1) || true
+            # Count only diagnostics that name this file. A bare grep for
+            # "warning:" also counts anything the toolchain says about the
+            # environment -- an unused -L from a distro wrapper, a deprecated
+            # flag -- which is noise from somewhere else and would make this
+            # gate fail for a reason nobody can act on.
+            n=$(printf "%s" "$out" | grep "$f:" | grep -c "warning:" || true)
+            [ "$n" -ne 0 ] && { echo "TIDY $f ($n)"; printf "%s\n" "$out" | grep "$f:" | head -10; fails=1; }
+          done
+          for f in $static; do
+            out=$(clang --analyze -std=c99 -I include -I dial/include -o /dev/null "$f" 2>&1) || true
+            n=$(printf "%s" "$out" | grep "$f:" | grep -cE "warning:|error:" || true)
+            [ "$n" -ne 0 ] && { echo "ANALYZE $f ($n)"; printf "%s\n" "$out" | grep "$f:" | head -10; fails=1; }
+          done
+          exit $fails
+        '
+
+  # --- build matrix -------------------------------------------------------
+  - name: matrix
+    image: gcc:14
+    commands:
+      - apt-get update && apt-get install -y --no-install-recommends clang
+      - cd "${CI_PROJECT_DIR}"
+      - TOOLS="gcc clang" bash tools/linux_matrix.sh
+
+  # --- sanitizers ---------------------------------------------------------
+  - name: sanitizers
+    image: gcc:14
+    commands:
+      - apt-get update && apt-get install -y --no-install-recommends clang
+      - cd "${CI_PROJECT_DIR}"
+      - CC=clang bash tools/run_sanitizers.sh
+
+  # --- the formalisation ---------------------------------------------------
+  # lean/ is a Lean development: the composition theorem, the B/2
+  # counter-example and the commit criterion, checked by the kernel. Nothing
+  # else in this pipeline builds it, so a change that broke the proofs would
+  # reach main without anyone noticing -- until a reader ran lake build and
+  # found out.
+  #
+  # The image installs elan and the toolchain lean/lean-toolchain pins,
+  # then fetches Mathlib's prebuilt objects. A full Mathlib build would take
+  # longer than the rest of the pipeline put together, and the cache is
+  # Mathlib's own supported path to the same objects. The gate then runs the
+  # build and the axiom audit, and fails if a theorem rests on anything but
+  # Lean's three standard axioms, or if the theorem list changed without the
+  # baseline being updated in the same commit.
+  - name: lean
+    image: python:3.12-bookworm
+    environment:
+      ELAN_HOME: /woodpecker/elan
+    commands:
+      - apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git xz-utils zstd
+      - export PATH="$ELAN_HOME/bin:$PATH"
+      - curl -sSfL https://elan.lean-lang.org/elan-init.sh -o /tmp/elan-init.sh && sh /tmp/elan-init.sh -y --default-toolchain none
+      - elan toolchain install $(cat lean/lean-toolchain)
+      - cd "${CI_PROJECT_DIR}/lean" && lake exe cache get
+      - cd "${CI_PROJECT_DIR}" && python tools/check_lean_axioms.py
+
+  # --- documentation is not exempt ----------------------------------------
+  # Every doc gate, listed in full. The paper quotes numbers, the dial/
+  # subtree's README quotes its own table, the dial/ results CSV is an
+  # artifact the README describes, and the gate list itself is a document
+  # that drifted while claiming to be complete. A gate that is not
+  # run is not a gate; so is one a contributor is not told to run. All are
+  # stdlib-only, so this image needs nothing installed.
+  - name: docs
+    image: python:3.12-alpine
+    commands:
+      - apk add --no-cache clang-extra-tools git nodejs
+      - cd "${CI_PROJECT_DIR}"
+      - python tools/check_readme_numbers.py
+      - python tools/check_dashboard.py
+      - python tools/render_standalone.py --check
+      - python tools/render_assets.py --check
+      - python tools/check_build_commands.py
+      - python tools/check_paper.py
+      - python tools/check_paper.py paper/bpath_conference.tex
+      - python tools/package_release.py --check
+      - python tools/check_gate_list.py
+      - python tools/check_naming.py
+      - python tools/check_refs.py
+      - python tools/check_git_refs.py
+      - python tools/check_lint_scope.py
+      - python dial/tools/check_readme_numbers.py
+      - python dial/tools/check_extra_csv.py
+
+  # --- amalgamation -------------------------------------------------------
+  # The single-file dial build has to produce the same answers as the
+  # multi-header one, or the header-only claim is a lie for anyone who
+  # amalgamates it.
+  - name: dial-amalgamation
+    image: gcc:14
+    commands:
+      - cd "${CI_PROJECT_DIR}"
+      - mkdir -p build/dial && python3 dial/tools/amalgamate.py
+      - gcc -std=c11 -O2 -Wall -Wextra dial/build/dial_single.c -o build/dial/single -lm
+      - gcc -std=c11 -O2 -Wall -Wextra -I dial/include dial/src/bench_dial.c -o build/dial/headers -lm
+      - build/dial/single  --max-n 100000 --repeats 2 --out build/dial/single.csv  --extra build/dial/single_x.csv
+      - build/dial/headers --max-n 100000 --repeats 2 --out build/dial/headers.csv --extra build/dial/headers_x.csv
+      - python3 dial/tools/check_amalgamation.py build/dial/headers.csv build/dial/single.csv
+      - python3 dial/tools/check_amalgamation.py build/dial/headers_x.csv build/dial/single_x.csv

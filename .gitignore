@@ -1,0 +1,85 @@
+# Agent instructions. Working notes for a coding agent, not part of the
+# published project -- kept local and never pushed.
+AGENTS.md
+
+# Python bytecode, test caches, and virtual environments.
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Compiled binaries, libraries, coverage, and CMake local artifacts.
+*.exe
+/dmmsy_bench
+/hardening
+/dial_suite
+/test_bpath
+/bpath_bench
+/probe_*
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.lib
+*.exp
+*.d
+*.ilk
+*.pdb
+*.gcda
+*.gcno
+*.gcov
+*.tmp
+compile_commands.json
+CMakeUserPresets.json
+build/
+
+# Lean build artifacts (lean/). lake-manifest.json is tracked: it pins
+# the Mathlib revision the proofs are checked against.
+lean/.lake/
+
+# IDE, clangd, editor backups, and OS metadata
+.vscode/
+.idea/
+.cache/
+*.swp
+*.swo
+*~
+*.bak
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# windows
+build_and_run.ps1
+
+# clang static analyzer artifacts (tools/run_lint.ps1). The analyzer writes a
+# plist per translation unit and clang-cl leaves precompiled headers beside the
+# headers it analyzed; neither is source.
+*.plist
+*.pch
+
+# LaTeX build artifacts. paper/bpath.pdf is deliberately tracked: it is the
+# deliverable, and regenerating it requires a full TeX toolchain.
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+!results/**/*.log
+*.out
+*.synctex.gz
+*.toc
+*.lof
+*.lot
+*.bcf
+*.run.xml
+missfont.log

@@ -1,0 +1,211 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs-and-gates:
+    name: Docs, Paper & Dataset Gates
+    if: github.event_name != 'pull_request' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gate dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-format
+
+      - name: Run all repository, paper, dataset, and dashboard gates
+        run: |
+          python3 tools/check_readme_numbers.py
+          python3 tools/check_dashboard.py
+          python3 tools/render_standalone.py --check
+          python3 tools/render_assets.py --check
+          python3 tools/check_build_commands.py
+          python3 tools/check_paper.py
+          python3 tools/check_paper.py paper/bpath_conference.tex
+          python3 tools/package_release.py --check
+          python3 tools/check_gate_list.py
+          python3 tools/check_naming.py
+          python3 tools/check_refs.py
+          python3 tools/check_git_refs.py
+          python3 tools/check_lint_scope.py
+          python3 dial/tools/check_readme_numbers.py
+          python3 dial/tools/check_extra_csv.py
+
+  lint:
+    name: Static Analysis & Format
+    if: github.event_name != 'pull_request' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install LLVM/Clang tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang clang-tidy clang-format
+
+      - name: Check formatting and static analysis (zero warnings)
+        run: |
+          set -euo pipefail
+          all=$(git ls-files "*.c" "*.h" "*.cpp")
+          clang-format --dry-run --Werror $all
+          c_static=$(git ls-files "*.c" | grep -v -e "^tools/ubsan_probe.c$" -e "^tools/asan_probe.c$")
+          fails=0
+          for f in $c_static; do
+            out=$(clang-tidy "$f" -- -std=c99 -I include -I dial/include 2>&1 || true)
+            n=$(printf "%s" "$out" | grep "$f:" | grep -c "warning:" || true)
+            if [ "$n" -ne 0 ]; then
+              echo "TIDY FAIL $f ($n):"
+              printf "%s\n" "$out" | grep "$f:" | head -20
+              fails=1
+            fi
+            out=$(clang --analyze -std=c99 -I include -I dial/include -o /dev/null "$f" 2>&1 || true)
+            n=$(printf "%s" "$out" | grep "$f:" | grep -cE "warning:|error:" || true)
+            if [ "$n" -ne 0 ]; then
+              echo "ANALYZE FAIL $f ($n):"
+              printf "%s\n" "$out" | grep "$f:" | head -20
+              fails=1
+            fi
+          done
+          exit "$fails"
+
+  linux-build-matrix:
+    name: Linux Matrix, CTest & Boost Self-Test
+    if: github.event_name != 'pull_request' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install toolchains & Boost
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang lld llvm cmake libboost-dev ninja-build
+
+      - name: Configure & run CMake Debug + CTest (8 suites)
+        run: |
+          cmake --preset debug
+          cmake --build --preset debug -j"$(nproc)"
+          ctest --preset check --output-on-failure
+
+      - name: Run C++17 / Boost external harness self-test
+        run: |
+          mkdir -p build/ci_ext
+          objs=()
+          for s in src/common.c src/bpath_dial.c src/dijkstra.c src/dmmsy_bound.c \
+                   src/dmmsy_opt.c src/dmmsy_res.c src/duan7.c src/bpath.c \
+                   src/bpath_astar.c src/bpath_routing.c src/bpath_compact.c \
+                   src/workspace.c; do
+            obj="build/ci_ext/$(basename "$s" .c).o"
+            clang -std=c99 -O2 -DNDEBUG -Iinclude -c "$s" -o "$obj"
+            objs+=("$obj")
+          done
+          clang++ -std=c++17 -O2 -DNDEBUG -Wall -Wextra -Werror -Iinclude \
+            tools/probe_external.cpp "${objs[@]}" -lm -o build/ci_ext/probe_external
+          build/ci_ext/probe_external --self-test
+
+      - name: Run gcc + clang warning-free & type matrix
+        run: TOOLS="gcc clang" bash tools/linux_matrix.sh
+
+      - name: Verify dial single-file amalgamation parity
+        run: |
+          mkdir -p build/dial
+          python3 dial/tools/amalgamate.py
+          gcc -std=c11 -O2 -Wall -Wextra -Werror dial/build/dial_single.c -o build/dial/single -lm
+          gcc -std=c11 -O2 -Wall -Wextra -Werror -I dial/include dial/src/bench_dial.c -o build/dial/headers -lm
+          build/dial/single  --max-n 100000 --repeats 2 --out build/dial/single.csv  --extra build/dial/single_x.csv
+          build/dial/headers --max-n 100000 --repeats 2 --out build/dial/headers.csv --extra build/dial/headers_x.csv
+          python3 dial/tools/check_amalgamation.py build/dial/headers.csv build/dial/single.csv
+          python3 dial/tools/check_amalgamation.py build/dial/headers_x.csv build/dial/single_x.csv
+
+  sanitizers:
+    name: ASan + UBSan (Self-Checked)
+    if: github.event_name != 'pull_request' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang
+
+      - name: Run sanitizers with live probe self-check
+        run: CC=clang bash tools/run_sanitizers.sh
+
+  windows-ctest:
+    name: Windows MSVC / CMake CTest
+    if: github.event_name != 'pull_request' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build Debug with BPATH_WERROR & run CTest
+        shell: pwsh
+        run: |
+          cmake -S . -B build/win-debug -DCMAKE_BUILD_TYPE=Debug -DBPATH_WERROR=ON
+          cmake --build build/win-debug --config Debug -j
+          ctest --test-dir build/win-debug -C Debug --output-on-failure
+
+  lean4:
+    name: Lean 4 & Axiom Audit
+    if: github.event_name != 'pull_request' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install elan & Lean dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl ca-certificates zstd
+          curl -sSfL https://elan.lean-lang.org/elan-init.sh -o /tmp/elan-init.sh
+          sh /tmp/elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Lean .lake packages & build artifacts
+        uses: actions/cache@v5
+        with:
+          path: lean/.lake
+          key: ${{ runner.os }}-lean-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json', 'lean/lakefile.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-lean-
+
+      - name: Install pinned toolchain, fetch Mathlib cache & audit 34 theorems
+        run: |
+          cd lean
+          elan toolchain install "$(cat lean-toolchain)"
+          lake exe cache get
+          cd ..
+          python3 tools/check_lean_axioms.py

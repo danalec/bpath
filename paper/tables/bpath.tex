@@ -1,0 +1,41 @@
+% Generalized non-SSSP and adaptive 4-executor dispatch measurements.
+% Source: tools/probe_bpath.c, archived as results/runs/probe_bpath_2026-12-17.txt.
+% Linux, clang 19.1.7 -O3 -march=native, median of 5 repetitions, every run
+% checked for exact distance / boundary / root agreement prior to timing.
+\begin{table}[t]
+\centering
+\caption{Generalised non-SSSP workloads through \texttt{include/bpath.h} on
+random graphs with $n=200{,}000$, $m=1{,}000{,}000$, weights uniform in
+$[0,100)$ (\texttt{clang 19.1.7 -O3 -march=native}, median of five rounds in
+milliseconds). Suites~A and~C run generation-stamped sparse queries
+(\texttt{bpath\_query\_sparse\_ws}) with zero $O(n)$ buffer clears and compare
+against full-graph \texttt{dijkstra\_ref}; Suite~B runs dense multi-source
+Voronoi (\texttt{bpath\_solve\_ws} with \texttt{root\_out}) and compares against
+multi-source 4-ary heap (\texttt{BPATH\_FORCE\_HEAP}). Source:
+\texttt{results/\allowbreak runs/\allowbreak probe\_\allowbreak bpath\_2026-12-17.txt}.}
+\label{tab:bpath}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}llrrrrl@{}}
+\toprule
+suite & parameter & reach / $B'$ & \texttt{bpath} (ms) & base (ms) & speedup & executor \\
+\midrule
+A: sparse isochrone & $B = 80.0$  & $46$     & $0.0010$ & $44.4676$ & $43{,}510.34\times$ & \texttt{radix16} \\
+A: sparse isochrone & $B = 120.0$ & $353$    & $0.0089$ & $44.4676$ & $4{,}981.80\times$  & \texttt{radix16} \\
+A: sparse isochrone & $B = 160.0$ & $2{,}282$  & $0.1244$ & $44.4676$ & $357.47\times$      & \texttt{radix16} \\
+A: sparse isochrone & $B = 210.0$ & $24{,}418$ & $1.6145$ & $44.4676$ & $27.54\times$       & \texttt{radix16} \\
+\addlinespace
+B: Voronoi ($d_0 = 0$) & $|S| = 16$   & $16$   & $20.168$ & $37.220$ & $1.85\times$ & \texttt{dial2} \\
+B: Voronoi ($d_0 = 0$) & $|S| = 128$  & $128$  & $20.616$ & $40.257$ & $1.95\times$ & \texttt{dial2} \\
+B: Voronoi ($d_0 = 0$) & $|S| = 1024$ & $1024$ & $20.334$ & $38.975$ & $1.92\times$ & \texttt{dial2} \\
+B: Voronoi ($d_0 \in [-50,50)$) & $|S| = 16$   & $16$   & $24.217$ & $38.591$ & $1.59\times$ & \texttt{radix16} \\
+B: Voronoi ($d_0 \in [-50,50)$) & $|S| = 128$  & $128$  & $23.827$ & $38.220$ & $1.60\times$ & \texttt{radix16} \\
+B: Voronoi ($d_0 \in [-50,50)$) & $|S| = 1024$ & $1024$ & $23.591$ & $37.093$ & $1.57\times$ & \texttt{radix16} \\
+\addlinespace
+C: $k$-NN / \textsc{BaseCase} & $K = 32$      & $B' = 66.861$  & $0.0008$ & $44.4356$ & $56{,}105.50\times$ & \texttt{heap4} \\
+C: $k$-NN / \textsc{BaseCase} & $K = 512$     & $B' = 121.810$ & $0.0286$ & $44.4356$ & $1{,}552.93\times$  & \texttt{radix16} \\
+C: $k$-NN / \textsc{BaseCase} & $K = 4{,}096$   & $B' = 164.151$ & $0.3697$ & $44.4356$ & $120.21\times$      & \texttt{radix16} \\
+C: $k$-NN / \textsc{BaseCase} & $K = 32{,}768$  & $B' = 209.566$ & $4.7427$ & $44.4356$ & $9.37\times$        & \texttt{radix16} \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,21 @@
+DDMMSY multi-source faces: what does the choice of Phase buy?
+ms median +- iqr over 7 rounds, cache flush before each
+ratio = engine / dial on the same decomposition; depth is the recursion's high-water mark
+every workload is checked for exact output agreement across all three faces before timing
+
+regime     n        |S|    B      | dial            | duan            | res             | duan/d |  res/d | depth
+seeds      30000    4      0      |   2.013 +-0.096 |   3.858 +-0.324 |   3.850 +-0.196 |  1.917 |  1.913 |     1
+seeds      30000    16     0      |   3.171 +-0.248 |   7.039 +-0.274 |   6.412 +-0.258 |  2.220 |  2.022 |     4
+seeds      30000    128    0      |   3.957 +-0.170 |   7.273 +-0.196 |   7.111 +-0.192 |  1.838 |  1.797 |     7
+seeds      30000    1024   0      |   4.407 +-0.309 |   7.449 +-0.299 |   7.337 +-0.100 |  1.690 |  1.665 |     7
+budget     30000    16     300    |   3.031 +-0.068 |   6.685 +-0.190 |   6.629 +-0.108 |  2.205 |  2.187 |     4
+budget     30000    128    300    |   4.005 +-0.223 |   7.355 +-0.315 |   7.314 +-0.185 |  1.836 |  1.826 |     7
+budget     30000    1024   300    |   4.411 +-0.124 |   7.428 +-0.037 |   7.377 +-0.117 |  1.684 |  1.672 |     7
+sparse     30000    128    0      |   1.698 +-0.086 |   4.756 +-0.229 |   4.534 +-0.267 |  2.801 |  2.671 |     7
+dense      30000    128    0      |   6.273 +-0.395 |  10.316 +-0.179 |  10.069 +-0.172 |  1.645 |  1.605 |     3
+chain      30000    128    0      |   0.282 +-0.020 |   0.554 +-0.091 |   0.520 +-0.071 |  1.967 |  1.847 |     2
+size       10000    256    0      |   1.122 +-0.052 |   2.177 +-0.176 |   2.057 +-0.129 |  1.940 |  1.834 |     6
+size       100000   256    0      |  13.624 +-0.273 |  29.204 +-0.564 |  29.088 +-0.231 |  2.144 |  2.135 |     7
+
+agreement: all three faces answered identically on every workload.
+ratio < 1 anywhere would mean a heap phase beats the bucket phase on the same decomposition.

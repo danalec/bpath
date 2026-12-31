@@ -1,0 +1,93 @@
+% The Lean 4 development accompanying the paper. One row per file, in
+% dependency order: each file imports only the ones above it and Mathlib.
+% Every theorem in every file rests on Lean's three standard axioms only
+% (propext, Classical.choice, Quot.sound); lean/Check.lean prints that
+% audit, and it is the file to run to check it.
+% The "assumes" column is the honest one: the hypotheses each file takes
+% as given, which are the points where a reader has to supply the
+% connection to the C implementation. Nothing in the development depends
+% on the C implementation, and nothing in it assumes what it does not
+% prove: in particular Prune.lean's tier is not in the shipped engine.
+\begin{table}[t]
+\centering
+\caption{The Lean~4 development. Each file imports only the ones above it and
+Mathlib; the last row is the axiom audit, which reports that every theorem
+rests on Lean's three standard axioms and nothing else. The last column is
+the point of the table: it is where each file stops and the reader has to
+supply the connection to the engine.}
+\label{tab:lean}
+\footnotesize
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.42\textwidth}>{\raggedright\arraybackslash}p{0.38\textwidth}@{}}
+\toprule
+file & what it establishes & what it takes as given \\
+\midrule
+\texttt{Bms.lean} &
+the $B$-bounded multi-source problem on a weighted digraph; the exactness
+of a warm-started phase whose warm state carries the recursive level's
+coverage (\texttt{composition\_exact}); the unit chain as the verified
+counter-example to recursing at $B/2$
+(\texttt{b\_half\_chain\_counterexample}) &
+the phase's warm coverage, the seed labels, the attainment of in-budget
+distances, non-negative weights and labels; and that the phase never
+raises a warm label \\
+\addlinespace[3pt]
+\texttt{Prune.lean} &
+that a discard-only skip of the expansion set --- expand $x$ only when
+$L.\mathit{val}\,x+\min_{\mathit{out}}x\le B$ --- never removes a relaxation
+the contract needs: the pruned phase's answer equals the unpruned one on
+in-budget vertices (\texttt{pruned\_answer\_eq\_unpruned}) &
+that $\min_{\mathit{out}}x$ is a true lower bound on $x$'s out-arc
+weights. The tier itself is \emph{not} in the shipped engine: this file
+establishes that the skip would be safe, not that the engine performs it \\
+\addlinespace[3pt]
+\texttt{Compose.lean} &
+that a sampler committing exact labels over the pivots' remaining-budget
+balls discharges the coverage hypothesis, so the composition is exact at
+the \emph{same} budget $B$
+(\texttt{composition\_exact\_of\_rounds}); and the budget corollary, that
+coverage at any hand-down $B'\ge B$ suffices at $B$ &
+the committing sampler. This file is a conditional, and the condition is
+precisely what fails in practice --- see
+Section~\ref{sec:validated} \\
+\addlinespace[3pt]
+\texttt{Rounds.lean} &
+what a committed label has to be, and what it costs when it does not have
+it: the committed value being right is not enough, the committed vertex's
+out-edges must be spread \emph{and} the ball past it covered; and the
+counter-example in which a phase obeys the whole contract except the
+coverage, so the composition's conclusion fails anyway &
+the round mechanics. The criterion is stated on the abstract labelling
+and depends on no sampler \\
+\addlinespace[3pt]
+\texttt{Radix.lean} &
+the signed IEEE-754 order-preserving bijection (\texttt{ieeeOrd\_strictMono}),
+parametric base-$2^r$ monotone Radix~Heap bucket order, higher-bucket
+preservation under minimum advance, and strict group descent
+(\texttt{radix\_strict\_descent}, \texttt{radix\_descent\_bound}, $16$ groups
+for \texttt{double}, $8$ for \texttt{float}), plus exactness across the
+two-executor phase dispatch (\texttt{two\_executor\_exact}) &
+finite IEEE-754 weights without \texttt{NaN}, non-negative edge weights, and
+faithful C bit extraction in \texttt{weight\_to\_ord64} and \texttt{radix\_push};
+individual C-level queue traces are not modelled \\
+\addlinespace[3pt]
+\texttt{Bpath.lean} &
+generalised signed-potential monotone prefix exactness
+(\texttt{bpath\_settled\_exact}, \texttt{bpath\_strict\_below\_exact}),
+cardinality-capped stopping / Algorithm~2 raised boundary
+(\texttt{k\_stop\_exact}), target-set early stopping
+(\texttt{target\_stop\_any\_exact}, \texttt{target\_stop\_all\_exact}), and
+$O(1)$ generation-stamped sparse storage equivalence to $O(n)$ dense resets
+(\texttt{sparse\_gen\_equiv}) &
+non-negative edge weights, finite seed potentials bounded below, monotone
+extraction invariant of the queue, and absence of unguarded 32-bit generation
+wraparound (handled explicitly by the C clear path) \\
+\addlinespace[3pt]
+\texttt{Check.lean} &
+the axiom audit: every theorem of the development ($34$ theorems across the
+six library files) depends on
+$[\textsf{propext},\ \textsf{Classical.choice},\ \textsf{Quot.sound}]$ and
+on nothing else &
+nothing; it is a script, not a library root \\
+\bottomrule
+\end{tabular}
+\end{table}

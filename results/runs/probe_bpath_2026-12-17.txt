@@ -1,0 +1,43 @@
+# bpath non-SSSP and adaptive dispatch probe (reps=5, median ms)
+
+## Suite A: Sublinear sparse isochrones (n=200000, m=1000000, real_unif)
+budget        settled  bpath_sp_ms  dijkstra_ms   speedup     exec
+80.0               46       0.0010      44.4676 43510.34x  radix16
+120.0             353       0.0089      44.4676  4981.80x  radix16
+160.0            2282       0.1244      44.4676   357.47x  radix16
+210.0           24418       1.6145      44.4676    27.54x  radix16
+
+## Suite B: Multi-source Voronoi (n=200000, m=1000000, real_unif, root_out)
+seeds_mode            |S|    bpath_ms    heap4_ms   speedup     exec
+zero_seeds             16      20.168      37.220     1.85x    dial2
+zero_seeds            128      20.616      40.257     1.95x    dial2
+zero_seeds           1024      20.334      38.975     1.92x    dial2
+signed_pot             16      24.217      38.591     1.59x  radix16
+signed_pot            128      23.827      38.220     1.60x  radix16
+signed_pot           1024      23.591      37.093     1.57x  radix16
+
+## Suite C: Cardinality-stopped k-NN / BaseCase (n=200000, m=1000000)
+K           bpath_sp_ms  dijkstra_ms   speedup   boundary     exec
+32               0.0008      44.4356 56105.50x     66.861    heap4
+512              0.0286      44.4356  1552.93x    121.810  radix16
+4096             0.3697      44.4356   120.21x    164.151  radix16
+32768            4.7427      44.4356     9.37x    209.566  radix16
+
+## Suite D: All-regime adaptive SSSP dispatch (deg=2, 1k..1M)
+regime                         n    bpath_ms dijkstra_ms   speedup     exec
+int[1..100]                 1000       0.009       0.016     1.76x    dial2
+int[1..100]                10000       0.148       0.542     3.65x    dial2
+int[1..100]               100000       1.699       7.795     4.59x    dial2
+int[1..100]              1000000      54.548     249.288     4.57x    dial2
+real_unif[0,100)            1000       0.023       0.025     1.09x    heap4
+real_unif[0,100)           10000       0.188       0.559     2.97x    dial2
+real_unif[0,100)          100000       3.253       8.924     2.74x    dial2
+real_unif[0,100)         1000000      67.512     254.315     3.77x    dial2
+real_exp[1e-6..1e9]         1000       0.021       0.016     0.73x    heap4
+real_exp[1e-6..1e9]        10000       0.230       0.554     2.41x  radix16
+real_exp[1e-6..1e9]       100000       3.459       7.981     2.31x  radix16
+real_exp[1e-6..1e9]      1000000     123.122     250.907     2.04x  radix16
+real_tiny[1e-9..1e-6]       1000       0.015       0.011     0.76x    heap4
+real_tiny[1e-9..1e-6]      10000       0.274       0.570     2.08x  radix16
+real_tiny[1e-9..1e-6]     100000       3.945       8.331     2.11x  radix16
+real_tiny[1e-9..1e-6]    1000000     141.469     263.136     1.86x  radix16

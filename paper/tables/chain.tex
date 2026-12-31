@@ -1,0 +1,39 @@
+% Bucket visits on a directed chain of n vertices with every arc of
+% weight w = 100. Consecutive quantised distances are exactly one arc
+% weight apart, so a linear cursor scan pays the entire span. This is the
+% family on which a span-proportional term is quadratic in n.
+%
+% Regenerate with tools/probe_sweep.c, built twice against the same source.
+% The source list must include workspace.c: without it the link fails on
+% dmmsy_ws_get/put and dmmsy_check_single.
+%   gcc -O2 -DDIAL_COUNT -DDIAL_LINEAR_CURSOR src/{common,workspace,dijkstra,bpath,dmmsy_opt,dmmsy_res}.c tools/probe_sweep.c -I include -o build/probe_chain_linear.exe
+%   gcc -O2 -DDIAL_COUNT                        src/{...}.c tools/probe_sweep.c -I include -o build/probe_chain_successor.exe
+% At n = 1e5 the quantised span is 9,999,900,000 (scale 1000), so the linear
+% column is ~10^10 visits against ~10^5 for the successor.
+\begin{table}[t]
+\caption{Bucket visits per run on a directed chain with arc weight
+$w=100$ (instrumented counters, not wall-clock time). Under the dynamic
+$\Theta(n)$ ring-size cap, $\sigma$ scales proportionally to
+$n$ up to $\sigma_{\max}=1000$ at $n=10^5$, so a linear cursor scan pays the
+full quantised span $\Theta(\sigma D_{\max})$ ($10^{10}$ bucket visits at
+$n=10^5$, growing quadratically across $n\le 10^5$ and at $\sigma_{\max}w=10^5$
+visits per vertex thereafter), whereas the two-level bitmap successor visits
+only the $n$ populated buckets ($0$ empty bucket visits, while scanning at most
+$\lceil\sigma D_{\max}/4096\rceil$ summary words internally).}
+\label{tab:chain}
+\centering
+\small
+\begin{tabular}{r r r r r r}
+\toprule
+& & \multicolumn{2}{c|}{\textbf{linear cursor scan}} &
+  \multicolumn{2}{c}{\textbf{successor}} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+$n$ & $D_{\max}$ & visits & empty & visits & visit ratio \\
+\midrule
+1{,}000     & 99{,}900     & 999{,}001        & 99.9\% & 1{,}000     & 999$\times$ \\
+4{,}000     & 399{,}900    & 15{,}996{,}001   & 100.0\% & 4{,}000   & 3{,}999$\times$ \\
+20{,}000    & 1{,}999{,}900  & 653{,}967{,}301 & 100.0\% & 20{,}000  & 32{,}698$\times$ \\
+100{,}000   & 9{,}999{,}900  & 9{,}999{,}900{,}001 & 100.0\% & 100{,}000 & \textbf{100{,}000$\times$} \\
+\bottomrule
+\end{tabular}
+\end{table}

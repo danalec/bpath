@@ -1,0 +1,204 @@
+# bpath (Dial + Base-16 IEEE-754 Radix fallback) vs dijkstra vs radix2 vs duan7
+# reps=3, times in milliseconds (median of reps)
+
+regime=int[1..100] deg=2 n=1000 m=2000
+  dijkstra        0.023 ms   exact
+  bpath           0.013 ms   exact
+  duan7           0.120 ms   exact
+  radix2          0.025 ms   exact  [pops=812 redists=365 moves/pop=3.44 stale=50]
+  speedup bpath vs dijkstra: 1.71x
+  speedup radix2 vs dijkstra: 0.91x
+
+regime=int[1..100] deg=2 n=10000 m=20000
+  dijkstra        0.583 ms   exact
+  bpath           0.128 ms   exact
+  duan7           1.444 ms   exact
+  radix2          0.227 ms   exact  [pops=7963 redists=681 moves/pop=3.55 stale=505]
+  speedup bpath vs dijkstra: 4.54x
+  speedup radix2 vs dijkstra: 2.57x
+
+regime=int[1..100] deg=2 n=100000 m=200000
+  dijkstra        8.720 ms   exact
+  bpath           1.915 ms   exact
+  duan7          18.794 ms   exact
+  radix2          2.956 ms   exact  [pops=79688 redists=971 moves/pop=3.55 stale=5203]
+  speedup bpath vs dijkstra: 4.55x
+  speedup radix2 vs dijkstra: 2.95x
+
+regime=int[1..100] deg=2 n=1000000 m=2000000
+  dijkstra      304.530 ms   exact
+  bpath          67.438 ms   exact
+  duan7         591.675 ms   exact
+  radix2        136.937 ms   exact  [pops=796555 redists=1269 moves/pop=3.55 stale=52159]
+  speedup bpath vs dijkstra: 4.52x
+  speedup radix2 vs dijkstra: 2.22x
+
+regime=int[1..100] deg=2 n=10000000 m=20000000
+  dijkstra     4594.257 ms   exact
+  bpath        1196.010 ms   exact
+  duan7       10312.708 ms   exact
+  radix2       1807.883 ms   exact  [pops=7967281 redists=1548 moves/pop=3.55 stale=519307]
+  speedup bpath vs dijkstra: 3.84x
+  speedup radix2 vs dijkstra: 2.54x
+
+regime=real_unif[0,100) deg=2 n=1000 m=2000
+  dijkstra        0.015 ms   exact
+  bpath           0.018 ms   exact
+  duan7           0.108 ms   exact
+  radix2          0.034 ms   exact  [pops=791 redists=790 moves/pop=4.07 stale=64]
+  speedup bpath vs dijkstra: 0.84x
+  speedup radix2 vs dijkstra: 0.45x
+
+regime=real_unif[0,100) deg=2 n=10000 m=20000
+  dijkstra        0.594 ms   exact
+  bpath           0.209 ms   exact
+  duan7           1.332 ms   exact
+  radix2          0.388 ms   exact  [pops=7922 redists=7921 moves/pop=5.75 stale=573]
+  speedup bpath vs dijkstra: 2.84x
+  speedup radix2 vs dijkstra: 1.53x
+
+regime=real_unif[0,100) deg=2 n=100000 m=200000
+  dijkstra        9.359 ms   exact
+  bpath           2.866 ms   exact
+  duan7          18.201 ms   exact
+  radix2          5.428 ms   exact  [pops=79844 redists=79843 moves/pop=7.41 stale=5322]
+  speedup bpath vs dijkstra: 3.27x
+  speedup radix2 vs dijkstra: 1.72x
+
+regime=real_unif[0,100) deg=2 n=1000000 m=2000000
+  dijkstra      316.306 ms   exact
+  bpath          92.746 ms   exact
+  duan7         556.570 ms   exact
+  radix2        229.279 ms   exact  [pops=797018 redists=797017 moves/pop=9.06 stale=52944]
+  speedup bpath vs dijkstra: 3.41x
+  speedup radix2 vs dijkstra: 1.38x
+
+regime=real_unif[0,100) deg=2 n=10000000 m=20000000
+  dijkstra     4501.908 ms   exact
+  bpath        1700.527 ms   exact
+  duan7       11247.464 ms   exact
+  radix2       3224.514 ms   exact  [pops=7967500 redists=7967499 moves/pop=10.72 stale=533538]
+  speedup bpath vs dijkstra: 2.65x
+  speedup radix2 vs dijkstra: 1.40x
+
+regime=real_exp[1e-6..1e9] deg=2 n=1000 m=2000
+  dijkstra        0.022 ms   exact
+  bpath           0.020 ms   exact
+  duan7           0.161 ms   exact
+  radix2          0.024 ms   exact  [pops=783 redists=782 moves/pop=2.06 stale=138]
+  speedup bpath vs dijkstra: 1.07x
+  speedup radix2 vs dijkstra: 0.91x
+
+regime=real_exp[1e-6..1e9] deg=2 n=10000 m=20000
+  dijkstra        0.614 ms   exact
+  bpath           0.268 ms   exact
+  duan7           2.104 ms   exact
+  radix2          0.320 ms   exact  [pops=8027 redists=8026 moves/pop=2.68 stale=1252]
+  speedup bpath vs dijkstra: 2.29x
+  speedup radix2 vs dijkstra: 1.92x
+
+regime=real_exp[1e-6..1e9] deg=2 n=100000 m=200000
+  dijkstra        9.097 ms   exact
+  bpath           3.953 ms   exact
+  duan7          36.719 ms   exact
+  radix2          5.442 ms   exact  [pops=79966 redists=79965 moves/pop=3.42 stale=13065]
+  speedup bpath vs dijkstra: 2.30x
+  speedup radix2 vs dijkstra: 1.67x
+
+regime=real_exp[1e-6..1e9] deg=2 n=1000000 m=2000000
+  dijkstra      340.502 ms   exact
+  bpath         177.006 ms   exact
+  duan7         963.057 ms   exact
+  radix2        214.848 ms   exact  [pops=796426 redists=796424 moves/pop=4.28 stale=130568]
+  speedup bpath vs dijkstra: 1.92x
+  speedup radix2 vs dijkstra: 1.58x
+
+regime=real_exp[1e-6..1e9] deg=2 n=10000000 m=20000000
+  dijkstra     6066.543 ms   exact
+  bpath        3323.296 ms   exact
+  duan7       14092.896 ms   exact
+  radix2       4370.469 ms   exact  [pops=7966945 redists=7966943 moves/pop=5.57 stale=1313222]
+  speedup bpath vs dijkstra: 1.83x
+  speedup radix2 vs dijkstra: 1.39x
+
+regime=real_tiny[1e-9..1e-6] deg=2 n=1000 m=2000
+  dijkstra        0.017 ms   exact
+  bpath           0.026 ms   exact
+  duan7           0.133 ms   exact
+  radix2          0.040 ms   exact  [pops=810 redists=809 moves/pop=4.07 stale=44]
+  speedup bpath vs dijkstra: 0.65x
+  speedup radix2 vs dijkstra: 0.41x
+
+regime=real_tiny[1e-9..1e-6] deg=2 n=10000 m=20000
+  dijkstra        0.584 ms   exact
+  bpath           0.337 ms   exact
+  duan7           1.380 ms   exact
+  radix2          0.393 ms   exact  [pops=8016 redists=8015 moves/pop=5.77 stale=508]
+  speedup bpath vs dijkstra: 1.73x
+  speedup radix2 vs dijkstra: 1.49x
+
+regime=real_tiny[1e-9..1e-6] deg=2 n=100000 m=200000
+  dijkstra        8.942 ms   exact
+  bpath           5.407 ms   exact
+  duan7          18.065 ms   exact
+  radix2          6.280 ms   exact  [pops=79761 redists=79760 moves/pop=7.41 stale=5284]
+  speedup bpath vs dijkstra: 1.65x
+  speedup radix2 vs dijkstra: 1.42x
+
+regime=real_tiny[1e-9..1e-6] deg=2 n=1000000 m=2000000
+  dijkstra      322.757 ms   exact
+  bpath         192.363 ms   exact
+  duan7         558.153 ms   exact
+  radix2        230.938 ms   exact  [pops=796975 redists=796974 moves/pop=9.07 stale=53257]
+  speedup bpath vs dijkstra: 1.68x
+  speedup radix2 vs dijkstra: 1.40x
+
+regime=real_tiny[1e-9..1e-6] deg=2 n=10000000 m=20000000
+  dijkstra     4441.846 ms   exact
+  bpath        2663.953 ms   exact
+  duan7       11376.949 ms   exact
+  radix2       3343.196 ms   exact  [pops=7965500 redists=7965499 moves/pop=10.73 stale=532218]
+  speedup bpath vs dijkstra: 1.67x
+  speedup radix2 vs dijkstra: 1.33x
+
+regime=real_unif[0,100) deg=5 n=100000 m=500000
+  dijkstra       21.816 ms   exact
+  bpath           7.425 ms   exact
+  radix2         13.183 ms   exact  [pops=99276 redists=99275 moves/pop=8.07 stale=45369]
+  speedup bpath vs dijkstra: 2.94x
+  speedup radix2 vs dijkstra: 1.65x
+
+regime=real_unif[0,100) deg=5 n=1000000 m=5000000
+  dijkstra      492.390 ms   exact
+  bpath         192.882 ms   exact
+  radix2        329.629 ms   exact  [pops=993021 redists=993020 moves/pop=9.80 stale=452557]
+  speedup bpath vs dijkstra: 2.55x
+  speedup radix2 vs dijkstra: 1.49x
+
+regime=real_exp[1e-6..1e9] deg=5 n=100000 m=500000
+  dijkstra       27.457 ms   exact
+  bpath          13.992 ms   exact
+  radix2         16.989 ms   exact  [pops=99324 redists=99323 moves/pop=5.47 stale=83549]
+  speedup bpath vs dijkstra: 1.96x
+  speedup radix2 vs dijkstra: 1.62x
+
+regime=real_exp[1e-6..1e9] deg=5 n=1000000 m=5000000
+  dijkstra      551.791 ms   exact
+  bpath         267.718 ms   exact
+  radix2        325.570 ms   exact  [pops=993058 redists=993057 moves/pop=7.04 stale=832459]
+  speedup bpath vs dijkstra: 2.06x
+  speedup radix2 vs dijkstra: 1.69x
+
+regime=real_tiny[1e-9..1e-6] deg=5 n=100000 m=500000
+  dijkstra       21.211 ms   exact
+  bpath          10.758 ms   exact
+  radix2         13.192 ms   exact  [pops=99307 redists=99306 moves/pop=8.12 stale=45420]
+  speedup bpath vs dijkstra: 1.97x
+  speedup radix2 vs dijkstra: 1.61x
+
+regime=real_tiny[1e-9..1e-6] deg=5 n=1000000 m=5000000
+  dijkstra      508.850 ms   exact
+  bpath         263.760 ms   exact
+  radix2        333.762 ms   exact  [pops=992971 redists=992970 moves/pop=9.73 stale=451614]
+  speedup bpath vs dijkstra: 1.93x
+  speedup radix2 vs dijkstra: 1.52x
